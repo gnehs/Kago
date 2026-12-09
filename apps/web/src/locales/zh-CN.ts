@@ -522,7 +522,6 @@ export const zhCN: Dictionary = {
   "What it is for": "这个密码是做什么用的",
   "Add password": "添加密码",
   "Couldn’t save the password": "无法保存密码",
-  "Zipping. The download starts when it’s ready": "正在打包，完成后会自动下载",
   "Added to Shelf ({count})": "已加入中转区（{count}）",
   "Couldn’t add to Shelf": "无法加入中转区",
   "Permissions can be set once there is a folder under /data.": "/data 下有文件夹后，才能设置权限。",

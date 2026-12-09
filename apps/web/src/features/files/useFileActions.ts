@@ -1,7 +1,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { invalidateKeys } from "@/api/invalidations";
 import { keys, isListingKey } from "@/api/keys";
-import { api, ApiError, apiLines, apiTask, downloadUrl, serverMessage } from "@/api/client";
+import { api, ApiError, apiLines, apiTask, downloadUrl, serverMessage, zipDownloadUrl } from "@/api/client";
 import { dropLeft } from "@/api/hooks";
 import { errorMessage, formatSize } from "@/lib/format";
 import { baseName, ensureZipName, isInside, isWithin, joinLogicalPath, needsNormalizing, nfc, parentPath, triggerDownload } from "@/lib/paths";
@@ -40,9 +40,6 @@ export function readDraggedFiles(dataTransfer: DataTransfer): FileRef[] {
     return [];
   }
 }
-
-/** Download archives requested in this tab; each one starts downloading as soon as its task finishes. */
-export const pendingDownloads = new Set<string>();
 
 /**
  * `leaving` are hidden from their folders before the task is asked for: a quick one is over before its id is back,
@@ -232,20 +229,12 @@ export function trashFiles(queryClient: QueryClient, picked: FileRef[], scope: s
   });
 }
 
-/** A single file downloads directly; folders and multi-selections are zipped server-side first, outside the user's folders. */
-export function downloadFiles(queryClient: QueryClient, rootSlug: string, picked: Array<Pick<FileItem, "path" | "kind">>) {
+/** A single file downloads as itself; folders and multi-selections as one zip the server writes while it downloads. */
+export function downloadFiles(rootSlug: string, picked: Array<Pick<FileItem, "path" | "kind">>) {
   const items = outermost(picked);
-  return run(async () => {
-    const [first] = items;
-    if (!first) return;
-    if (items.length === 1 && first.kind === "file") {
-      triggerDownload(downloadUrl(rootSlug, first.path));
-      return;
-    }
-    const task = await createTask(queryClient, { type: "download_zip", sources: items.map((item) => ({ rootSlug, path: item.path })) });
-    pendingDownloads.add(task.id);
-    toast(t("Zipping. The download starts when it’s ready"));
-  });
+  const [first] = items;
+  if (!first) return;
+  triggerDownload(items.length === 1 && first.kind === "file" ? downloadUrl(rootSlug, first.path) : zipDownloadUrl(rootSlug, items.map((item) => item.path)));
 }
 
 /** What a folder holds: its listing when one has been read whole, or else what the server says of it now. */
@@ -455,7 +444,7 @@ export function useFileActions(window: FileWindow) {
         followTask(task);
       }, t("Couldn’t start the conversion")),
     extract: (paths: string[]) => run(() => startExtract(queryClient, { sources: refs(paths), destination: here(commonFolder(paths)) }, undefined, window.id)),
-    download: (items: FileItem[]) => downloadFiles(queryClient, window.rootSlug, items),
+    download: (items: FileItem[]) => downloadFiles(window.rootSlug, items),
     addToShelf: (paths: string[]) =>
       run(async () => {
         const shelves = await api<Array<{ id: string }>>("/api/shelves");

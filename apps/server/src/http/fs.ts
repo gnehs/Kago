@@ -47,13 +47,14 @@ export const register = signedIn((app, s) => {
     return sendUserFile(request, reply, file.source, file.contentType, file.name, true);
   });
   // Folders and selections as one archive, at an address that can be handed to the browser before anything is prepared.
+  // Stored, not deflated: the download keeps pace with the disk instead of the CPU.
   app.get("/api/fs/download-zip", async (request, reply) => {
     const query = zipQuerySchema.parse(request.query);
     const archive = await s.fsService.downloadZip(request.actor, query.rootSlug, query.path);
     reply.header("Content-Type", "application/zip");
     reply.header("Content-Disposition", contentDisposition("attachment", archive.fileName));
     reply.header("X-Accel-Buffering", "no");
-    return reply.send(Readable.from(zipStream(archive.entries)));
+    return reply.send(Readable.from(zipStream(archive.entries, { level: 0 })));
   });
   app.get("/api/fs/preview", async (request, reply) => {
     const query = fsQuerySchema.parse(request.query);

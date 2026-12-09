@@ -522,7 +522,6 @@ export const ja: Dictionary = {
   "What it is for": "何のためのパスワードか",
   "Add password": "パスワードを追加",
   "Couldn’t save the password": "パスワードを保存できませんでした",
-  "Zipping. The download starts when it’s ready": "まとめています。完了すると自動的にダウンロードします",
   "Added to Shelf ({count})": "シェルフに追加しました（{count}）",
   "Couldn’t add to Shelf": "シェルフに追加できませんでした",
   "Permissions can be set once there is a folder under /data.": "/data 以下にフォルダができると、アクセス権を設定できます。",

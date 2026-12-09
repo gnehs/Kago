@@ -522,7 +522,6 @@ export const zhTW: Dictionary = {
   "What it is for": "這組密碼是做什麼用的",
   "Add password": "加入密碼",
   "Couldn’t save the password": "無法儲存密碼",
-  "Zipping. The download starts when it’s ready": "正在打包，完成後會自動下載",
   "Added to Shelf ({count})": "已加入中轉區（{count}）",
   "Couldn’t add to Shelf": "無法加入中轉區",
   "Permissions can be set once there is a folder under /data.": "/data 底下有資料夾後，才能設定權限。",

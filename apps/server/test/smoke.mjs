@@ -1064,7 +1064,8 @@ test("folders and selections download as one archive written on the fly", async 
     assert.deepEqual(folderZip.getEntries().map((entry) => entry.entryName), ["src/", "src/child/", "src/child/名前.txt", "src/file.txt"]);
     assert.equal(folderZip.readAsText("src/file.txt"), "demo");
     assert.equal(folderZip.readAsText("src/child/名前.txt").length, 100_000);
-    assert.ok(folder.raw.length < 10_000);
+    // Stored as they are, so the download is never held up by compressing.
+    assert.ok(folderZip.getEntries().every((entry) => entry.header.method === 0));
 
     // A folder picked together with something inside it is written once.
     const several = await admin.get("/api/fs/download-zip?rootSlug=photos&path=/public/readme.txt&path=/src&path=/src/file.txt&path=/2026/demo.txt", { accept: "*/*" });

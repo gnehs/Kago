@@ -1,14 +1,13 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, taskDownloadUrl } from "@/api/client";
+import { api } from "@/api/client";
 import { dropLeft, foldersChanged } from "@/api/hooks";
 import { invalidateEvent, invalidateKeys, isServerEventType, reconnectKeys } from "@/api/invalidations";
 import { isListingKey, keys } from "@/api/keys";
 import { askForArchivePassword, pendingExtracts } from "@/features/files/ArchivePassword";
-import { pendingDownloads } from "@/features/files/useFileActions";
 import { announcedTypes, settleTask, taskFailed, taskFinished } from "@/features/tasks/taskToast";
 import { taskTypeLabel } from "@/features/tasks/taskUtils";
-import { parentPath, triggerDownload } from "@/lib/paths";
+import { parentPath } from "@/lib/paths";
 import { loadSettings } from "@/stores/settings";
 import type { FileTask as WireFileTask, ServerEvent } from "@kago/contract";
 import { leavingRefs, settleLeaving, showLeaving, useLeavingStore } from "@/stores/leaving";
@@ -37,17 +36,13 @@ export function useRealtime(userId: string, onRemoteWorkspaceChange: () => void)
       const task = queryClient.getQueryData<FileTask[]>(keys.tasks())?.find((item) => item.id === taskId);
       const label = task ? taskTypeLabel(task) : t("Task");
       if (type === "task.failed") {
-        pendingDownloads.delete(taskId);
         // A locked archive is asked about rather than reported.
         if (askForArchivePassword(queryClient, taskId, error)) settleTask(taskId);
         else settleTask(taskId, taskFailed(label, error), "error");
         return;
       }
       pendingExtracts.delete(taskId);
-      if (pendingDownloads.delete(taskId)) {
-        triggerDownload(taskDownloadUrl(taskId));
-        settleTask(taskId);
-      } else settleTask(taskId, task && announcedTypes.includes(task.type) ? taskFinished(label) : undefined);
+      settleTask(taskId, task && announcedTypes.includes(task.type) ? taskFinished(label) : undefined);
     }
 
     /**
