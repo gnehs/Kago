@@ -111,8 +111,6 @@ export function zipDownloadUrl(rootSlug: string, paths: string[]) {
   return `/api/fs/download-zip?${query.toString()}`;
 }
 
-export const taskDownloadUrl = (taskId: string) => `/api/tasks/${encodeURIComponent(taskId)}/download`;
-
 /** The small picture a file's icon shows, or the `medium` one a picture's viewer shows while the picture itself is on its way. */
 export const thumbnailUrl = (rootSlug: string, path: string, size?: "medium") =>
   `/api/fs/thumbnail?${new URLSearchParams({ rootSlug, path, ...(size ? { size } : {}) }).toString()}`;

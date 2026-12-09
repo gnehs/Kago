@@ -116,7 +116,6 @@ export const taskKinds: Record<TaskType, TaskKind> = {
     recheck: asked,
     changes: ({ into, folder }) => into && folder({ rootSlug: into.rootSlug, path: path.posix.dirname(into.path) })
   },
-  download_zip: { lane: "files", claims: sourcesOnly, run: (tasks, task, actor) => tasks.runDownloadZip(task, actor), recheck: asked, changes: nothing },
   extract: {
     lane: "files",
     claims: sourcesAndTarget,

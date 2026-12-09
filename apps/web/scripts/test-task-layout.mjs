@@ -13,7 +13,6 @@ const ids = (list) => list.map((item) => item.id);
 test('a task is subject to its first source and how many more come with it', () => {
   assert.deepEqual(taskSubject(task('copy')), { name: 'copy-me.txt', more: 0 });
   assert.deepEqual(taskSubject(task('compress')), { name: 'a.txt', more: 1 });
-  assert.deepEqual(taskSubject(task('download_zip')), { name: 'b.txt', more: 1 });
   for (const type of ['move', 'delete_to_trash', 'delete', 'extract', 'convert', 'remux', 'sync']) {
     assert.notEqual(taskSubject(task(type)), null, type);
   }
@@ -36,7 +35,7 @@ test('the destination is named by its folder, or by the archive a compress write
 });
 
 test('no destination name when there is none or it is the root of a location', () => {
-  for (const type of ['delete_to_trash', 'delete', 'restore_trash', 'empty_trash', 'download_zip', 'sync']) {
+  for (const type of ['delete_to_trash', 'delete', 'restore_trash', 'empty_trash', 'sync']) {
     assert.equal(taskDestinationName(task(type)), null, type);
   }
   assert.equal(taskDestinationName(task('extract')), null);

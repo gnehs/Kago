@@ -8,7 +8,6 @@ const typeLabels: Record<FileTask["type"], string> = {
   copy: t("Copy"),
   move: t("Move"),
   compress: t("Compress"),
-  download_zip: t("Zip download"),
   extract: t("Extract"),
   delete_to_trash: t("Move to Trash"),
   delete: t("Delete"),
@@ -141,11 +140,6 @@ const errorLabels: Record<string, string> = {
 };
 
 export const taskErrorLabel = (message: string) => errorLabels[message] ?? t(message);
-
-const downloadMaxAgeSeconds = 24 * 60 * 60;
-
-/** Download archives live in the server's temp dir for a day. */
-export const hasTaskDownload = (task: FileTask) => task.type === "download_zip" && task.status === "done" && Date.now() / 1000 - task.updated_at < downloadMaxAgeSeconds;
 
 /** A finished compress task leaves a zip the user usually wants to download. */
 export const compressDownloadTarget = (task: FileTask) => (task.type === "compress" && task.status === "done" ? task.destination : null);

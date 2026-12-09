@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "@/api/keys";
 import { Ban, Check, CircleAlert, Pause, Play, X } from "lucide-react";
-import { api, downloadUrl, taskDownloadUrl } from "@/api/client";
+import { api, downloadUrl } from "@/api/client";
 import { useRoots } from "@/api/hooks";
 import { KagoIconButton } from "@/components/kago/icon-button";
 import { KagoTooltip } from "@/components/kago/tooltip";
@@ -13,7 +13,7 @@ import { triggerDownload } from "@/lib/paths";
 import { run } from "@/lib/run";
 import { taskCurrentName } from "@/lib/taskLayout";
 import type { FileTask } from "@/types/kago";
-import { canCancelTask, canRetryTask, compressDownloadTarget, hasTaskDownload, isCountingTask, taskErrorLabel, taskLeftLabel, taskProgressLabel, taskProgressMax, taskProgressValue, taskSentence, taskSpeedLabel, taskStatus } from "./taskUtils";
+import { canCancelTask, canRetryTask, compressDownloadTarget, isCountingTask, taskErrorLabel, taskLeftLabel, taskProgressLabel, taskProgressMax, taskProgressValue, taskSentence, taskSpeedLabel, taskStatus } from "./taskUtils";
 import { t } from "@/lib/i18n";
 
 /** What a task is doing as a sentence: the verb stays whole, the subject gives way first, the destination after it. */
@@ -141,7 +141,7 @@ export function TaskRow({ task, position }: { task: FileTask; position?: number 
   }
 
   const download = compressDownloadTarget(task);
-  const downloadHref = download ? downloadUrl(download.rootSlug, download.path) : hasTaskDownload(task) ? taskDownloadUrl(task.id) : null;
+  const downloadHref = download ? downloadUrl(download.rootSlug, download.path) : null;
   return (
     <div className="kago-card flex h-8 shrink-0 items-center gap-2 rounded-md border border-line pr-1.5 pl-2 text-ink shadow-none">
       {task.status === "done" ? <Check className="size-4 shrink-0 text-success" aria-label={taskStatus(task).label} /> : <Ban className="size-4 shrink-0 text-muted" aria-label={taskStatus(task).label} />}

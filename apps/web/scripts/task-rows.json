@@ -147,27 +147,6 @@
     "phase": null
   },
   {
-    "id": "task_fb2fbcb4b9477c4e47e5d10f",
-    "type": "download_zip",
-    "status": "done",
-    "created_by": "user_bb91a9f72bf1c58939cf44b5",
-    "sources_json": "[{\"rootSlug\":\"files\",\"path\":\"/b.txt\"},{\"rootSlug\":\"files\",\"path\":\"/src\"}]",
-    "destination": "{\"fileName\":\"Kago-2026-11-23-060409.zip\"}",
-    "total_files": 2,
-    "processed_files": 2,
-    "total_bytes": 600006,
-    "processed_bytes": 600006,
-    "current_path": "/src",
-    "error_message": null,
-    "auth_snapshot_json": "{\"actorId\":\"user_bb91a9f72bf1c58939cf44b5\",\"role\":\"ADMIN\"}",
-    "created_at": 1795413849,
-    "updated_at": 1795413850,
-    "started_at": 1795413850,
-    "finished_at": 1795413850,
-    "cleared": 0,
-    "phase": null
-  },
-  {
     "id": "task_c807ffeda5902a492af75da8",
     "type": "extract",
     "status": "done",

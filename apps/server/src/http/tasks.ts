@@ -1,8 +1,6 @@
-import fs from "node:fs";
 import { z } from "zod";
 import { retryTask } from "../services/task-retry.js";
 import { taskInputSchema, transferCheckSchema } from "../services/task.service.js";
-import { contentDisposition } from "./respond.js";
 import { idParams } from "./schemas.js";
 import { signedIn } from "./guards.js";
 
@@ -12,13 +10,6 @@ export const register = signedIn((app, s) => {
   app.post("/api/tasks/conflicts", async (request) => s.tasks.transferConflicts(request.actor, transferCheckSchema.parse(request.body)));
   app.delete("/api/tasks", async (request) => s.tasks.clearFinished(request.actor));
   app.get("/api/tasks/:id", async (request) => s.tasks.getForActor(request.actor, idParams.parse(request.params).id));
-  app.get("/api/tasks/:id/download", async (request, reply) => {
-    const file = await s.tasks.openDownload(request.actor, idParams.parse(request.params).id);
-    reply.header("Content-Type", "application/zip");
-    reply.header("Content-Length", String(file.size));
-    reply.header("Content-Disposition", contentDisposition("attachment", file.fileName));
-    return fs.createReadStream(file.path);
-  });
   app.post("/api/tasks/:id/cancel", async (request) => s.tasks.cancel(request.actor, idParams.parse(request.params).id));
   app.post("/api/tasks/:id/retry", async (request) => retryTask(request.actor, idParams.parse(request.params).id, s));
   app.post("/api/tasks/:id/pause", async (request) => s.tasks.pause(request.actor, idParams.parse(request.params).id));

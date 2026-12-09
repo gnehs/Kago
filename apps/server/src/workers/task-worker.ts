@@ -1,3 +1,5 @@
+import fsp from "node:fs/promises";
+import path from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
 import type { Env } from "../config/env.js";
 import { openDb } from "../db/db.js";
@@ -84,7 +86,8 @@ if (input.lane === "files") {
 }
 
 function tidy(): void {
-  void tasks.cleanupExpiredDownloads().catch(() => undefined);
+  // Where zip downloads were once written whole before they were fetched.
+  void fsp.rm(path.join(input.env.appDataDir, "temp", "downloads"), { recursive: true, force: true }).catch(() => undefined);
   void tasks.pruneFinished().catch(() => undefined);
 }
 

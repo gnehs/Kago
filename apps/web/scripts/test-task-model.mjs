@@ -19,8 +19,6 @@ test('every task type reads to the sources and destination its row holds', () =>
     restore_trash: [[{ rootSlug: 'trash', path: JSON.parse(row('restore_trash').sources_json)[0].path }], null],
     empty_trash: [[{ rootSlug: 'trash', path: JSON.parse(row('empty_trash').sources_json)[0].path }], null],
     compress: [[folder('/a.txt'), folder('/b.txt')], folder('/files.zip')],
-    // Its destination holds only the name the archive is given.
-    download_zip: [[folder('/b.txt'), folder('/src')], null],
     extract: [[folder('/locked.zip')], folder('/')],
     // A sync's endpoints are in its job, not in a place it writes to.
     sync: [[folder('/src')], null],

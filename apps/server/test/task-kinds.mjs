@@ -16,7 +16,6 @@ const lanes = {
   restore_trash: "removal",
   empty_trash: "removal",
   compress: "files",
-  download_zip: "files",
   extract: "files",
   thumbnail: "files",
   sync: "files",
@@ -64,11 +63,6 @@ copy: {
   compress: {
     task: {"type":"compress","sources":[{"rootSlug":"media","path":"/a"}],"destination":{"rootSlug":"media","path":"/out/a.zip","options":{"level":"normal"}}},
     changes: [{"type":"fs.changed","rootSlug":"media","paths":["/out"]}],
-    jobId: null
-  },
-  download_zip: {
-    task: {"type":"download_zip","sources":[{"rootSlug":"media","path":"/a"}],"destination":{"fileName":"a.zip"}},
-    changes: [],
     jobId: null
   },
   extract: {

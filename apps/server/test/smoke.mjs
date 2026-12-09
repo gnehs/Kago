@@ -784,7 +784,7 @@ test("production startup creates a persisted session secret and rejects recursiv
   }
 });
 
-test("download archives stay out of the data dir and running tasks can be cancelled", async () => {
+test("running tasks can be cancelled and ended ones cleared", async () => {
   const fixture = await createFixture("kago-smoke-tasks.");
   const app = await buildApp(testEnv(fixture));
   const admin = client(app);
@@ -794,32 +794,8 @@ test("download archives stay out of the data dir and running tasks can be cancel
     assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Smoke Admin" })).statusCode, 200);
 
     await writeFile(path.join(fixture.dataDir, "photos", "public", "相片.txt"), "unicode");
-    const before = await readdir(path.join(fixture.dataDir, "photos", "public"));
-    const zipTask = await admin.post("/api/tasks", {
-      type: "download_zip",
-      sources: [{ rootSlug: "photos", path: "/public/readme.txt" }, { rootSlug: "photos", path: "/public/相片.txt" }]
-    });
-    assert.equal(zipTask.statusCode, 200);
-    assert.equal((await waitTask(admin, zipTask.json.id)).status, "done");
-    assert.deepEqual(await readdir(path.join(fixture.dataDir, "photos", "public")), before);
-    const archive = await admin.get(`/api/tasks/${zipTask.json.id}/download`);
-    assert.equal(archive.statusCode, 200);
-    assert.match(String(archive.headers["content-disposition"]), /^attachment; filename="Kago-[\d-]+\.zip"/);
-    assert.deepEqual(new AdmZip(archive.raw).getEntries().map((entry) => entry.entryName).sort(), ["readme.txt", "相片.txt"].sort());
-
-    const folderTask = await admin.post("/api/tasks", { type: "download_zip", sources: [{ rootSlug: "photos", path: "/public" }] });
-    assert.equal((await waitTask(admin, folderTask.json.id)).status, "done");
-    const folderArchive = await admin.get(`/api/tasks/${folderTask.json.id}/download`);
-    assert.match(String(folderArchive.headers["content-disposition"]), /filename="public\.zip"/);
-
-    // A plain compress task is not downloadable through the task endpoint.
-    const copyTask = await admin.post("/api/tasks", {
-      type: "copy",
-      sources: [{ rootSlug: "photos", path: "/2026/demo.txt" }],
-      destination: { rootSlug: "photos", path: "/public" }
-    });
-    assert.equal((await waitTask(admin, copyTask.json.id)).status, "done");
-    assert.equal((await admin.get(`/api/tasks/${copyTask.json.id}/download`)).statusCode, 409);
+    // Zips are written as they download, not ahead by a task.
+    assert.equal((await admin.post("/api/tasks", { type: "download_zip", sources: [{ rootSlug: "photos", path: "/public" }] })).statusCode, 400);
 
     const unicodeDownload = await admin.get(`/api/fs/download?rootSlug=photos&path=${encodeURIComponent("/public/相片.txt")}`);
     assert.equal(unicodeDownload.statusCode, 200);
@@ -887,12 +863,11 @@ test("download archives stay out of the data dir and running tasks can be cancel
     });
     assert.equal((await waitTask(admin, afterCancel.json.id)).status, "done");
 
-    // Clearing forgets what has ended, along with a download nobody can ask for any more.
+    // Clearing forgets what has ended.
     const listed = (await admin.get("/api/tasks")).json;
-    assert.ok(listed.length >= 4);
+    assert.ok(listed.length >= 2);
     assert.deepEqual((await admin.delete("/api/tasks")).json, { cleared: listed.length });
     assert.deepEqual((await admin.get("/api/tasks")).json, []);
-    assert.deepEqual(await readdir(path.join(fixture.appDataDir, "temp", "downloads")), []);
 
     // A sync job goes on telling how its last run ended after that run is cleared from the list.
     const job = await admin.post("/api/sync-jobs", { name: "Backup", source: { kind: "location", rootSlug: "photos", path: "/public" }, destination: { kind: "location", rootSlug: "photos", path: "/2026" } });

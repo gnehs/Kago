@@ -79,15 +79,11 @@ test("background ZIPs leave symlinks out and stop serving an artifact once its l
 
     const member = client(app);
     assert.equal((await member.post("/api/auth/login", { email: "zip-user@example.test", password: "fake-user-password-123" })).statusCode, 200);
-    const zip = () => member.post("/api/tasks", { type: "download_zip", sources: [{ rootSlug: "photos", path: "/public" }] });
-    const refused = await zip();
-    assert.ok(refused.statusCode === 403 || (await waitTask(member, refused.json.id)).status === "failed");
+    const zip = () => member.get("/api/fs/download-zip?rootSlug=photos&path=/public", { accept: "*/*" });
+    assert.equal((await zip()).statusCode, 403);
 
     assert.equal((await grant("view")).statusCode, 200);
-    const created = await zip();
-    assert.equal(created.statusCode, 200);
-    assert.equal((await waitTask(member, created.json.id)).status, "done");
-    const archive = await member.get(`/api/tasks/${created.json.id}/download`, { accept: "*/*" });
+    const archive = await zip();
     assert.equal(archive.statusCode, 200);
     const names = new AdmZip(archive.raw).getEntries().map((entry) => entry.entryName);
     assert.ok(names.includes("public/visible.txt"));
@@ -95,7 +91,7 @@ test("background ZIPs leave symlinks out and stop serving an artifact once its l
     assert.equal(names.includes("public/visible-link.txt"), false);
 
     assert.equal((await grant(null)).statusCode, 200);
-    assert.equal((await member.get(`/api/tasks/${created.json.id}/download`, { accept: "*/*" })).statusCode, 403);
+    assert.equal((await zip()).statusCode, 403);
   } finally {
     await app.close();
     await rm(fixture.baseDir, { recursive: true, force: true });

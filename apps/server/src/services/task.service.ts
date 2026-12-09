@@ -46,7 +46,6 @@ const progressFlushBytes = 1024 * 1024 * 16;
 const cancelCheckIntervalMs = 300;
 /** How many files rclone carries at a time. */
 const transferConcurrency = 8;
-const downloadMaxAgeMs = 24 * 60 * 60 * 1000;
 const finishedStatuses = sqlStatuses(finishedTaskStatuses);
 /** A worker still holds these, and may write what it has counted. */
 const heldStatuses = sqlStatuses(["running", "cancelling"]);
@@ -82,7 +81,6 @@ export const taskInputSchema = z.object({
     "restore_trash",
     "empty_trash",
     "compress",
-    "download_zip",
     "extract",
     "thumbnail"
   ]),
@@ -166,12 +164,9 @@ export class TaskService {
       input.type === "compress"
         ? { level, ...(sealed ? { encryption: encryption ?? "aes256", password: sealed } : {}) }
         : sealed ? { password: sealed, remember } : {};
-    const destination =
-      input.type === "download_zip"
-        ? JSON.stringify({ fileName: downloadFileName(sources) })
-        : input.destination
-          ? JSON.stringify({ ...input.destination, options: input.type === "compress" || input.type === "extract" ? archiveOptions : (input.type === "copy" || input.type === "move") && conflicts ? { conflicts } : {} })
-          : null;
+    const destination = input.destination
+      ? JSON.stringify({ ...input.destination, options: input.type === "compress" || input.type === "extract" ? archiveOptions : (input.type === "copy" || input.type === "move") && conflicts ? { conflicts } : {} })
+      : null;
 
     await this.assertTaskPermissions(actor, input);
 
@@ -337,9 +332,6 @@ export class TaskService {
         continue;
       }
       this.db.prepare("DELETE FROM tasks WHERE id = ?").run(task.id);
-      if (task.type !== "download_zip") continue;
-      // Nothing can ask for the archive once its task is gone.
-      await fsp.rm(this.downloadPath(task.id), { force: true });
     }
     // One cleared earlier was already out of the list, whether or not its job has moved on since.
     return tasks.filter((task) => !task.cleared).length;
@@ -1161,22 +1153,7 @@ export class TaskService {
     this.db.prepare("UPDATE tasks SET destination = ? WHERE id = ?").run(JSON.stringify(destination), taskId);
   }
 
-  /** Zips a selection into Kago's own temp dir so a multi-file download leaves nothing behind in the user's folders. */
-  async runDownloadZip(task: FileTask, actor: Actor): Promise<void> {
-    const target = this.downloadPath(task.id);
-    await fsp.mkdir(path.dirname(target), { recursive: true });
-    const zipped = await this.zipSources(task, actor, "view", target);
-    this.audit.write({
-      actorType: "user",
-      actorId: actor.id,
-      action: "download_zip",
-      target: { taskId: task.id, sources: zipped.sources },
-      result: "success"
-    });
-  }
-
-  /** `target` is a file on the server's disk, or the path of the archive in a location. */
-  private async zipSources(task: FileTask, actor: Actor, sourceLevel: Level, target: string | SafePath, options: ZipOptions = {}): Promise<ZipSourcesResult> {
+  private async zipSources(task: FileTask, actor: Actor, sourceLevel: Level, target: SafePath, options: ZipOptions = {}): Promise<ZipSourcesResult> {
     const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
     const resolved: SafePath[] = [];
     for (const source of sources) {
@@ -1188,7 +1165,7 @@ export class TaskService {
   }
 
   /** The archive is planned whole before it is written; file data stays streamed from its source. */
-  private async zipSourcesStreamed(task: FileTask, sources: SafePath[], target: string | SafePath, actor: Actor, sourceLevel: Level, options: ZipOptions): Promise<ZipSourcesResult> {
+  private async zipSourcesStreamed(task: FileTask, sources: SafePath[], target: SafePath, actor: Actor, sourceLevel: Level, options: ZipOptions): Promise<ZipSourcesResult> {
     const operations: PlannedZipSource[] = [];
     const taken = new Set<string>();
     let totalBytes = 0;
@@ -1287,9 +1264,9 @@ export class TaskService {
     }
 
     const archive = Readable.from(zipStream(entries(), options));
-    if (typeof target !== "string" && isRemote(target.root)) await this.storage.remote.write(target.root, target.logicalPath, archive);
+    if (isRemote(target.root)) await this.storage.remote.write(target.root, target.logicalPath, archive);
     else {
-      const targetPath = typeof target === "string" ? target : target.absolutePath;
+      const targetPath = target.absolutePath;
       try {
         await pipeline(archive, createWriteStream(targetPath, { flags: "wx" }));
       } catch (error) {
@@ -1300,45 +1277,6 @@ export class TaskService {
       }
     }
     return { sources: sources.map((safe) => ({ rootSlug: safe.root.slug, path: safe.logicalPath })) };
-  }
-
-  /** The finished archive of a `download_zip` task, for someone who may still see where it came from. */
-  async openDownload(actor: Actor, taskId: string): Promise<{ path: string; size: number; fileName: string }> {
-    const task = this.getForActor(actor, taskId);
-    if (task.type !== "download_zip" || task.status !== "done") {
-      throw new AppError(409, "Task has no download", "TASK_DOWNLOAD_NOT_READY");
-    }
-    const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
-    for (const rootSlug of new Set(sources.map((source) => source.rootSlug))) {
-      const safe = await this.paths.resolveExisting(rootSlug, "/");
-      this.permissions.require(actor, "view", safe.root, safe.logicalPath);
-    }
-    const filePath = this.downloadPath(task.id);
-    let size: number;
-    try {
-      size = (await fsp.stat(filePath)).size;
-    } catch (error) {
-      if (errnoIs(error, "ENOENT")) throw new AppError(410, "Download has expired", "TASK_DOWNLOAD_EXPIRED");
-      throw error;
-    }
-    this.audit.write({ actorType: "user", actorId: actor.id, action: "download", target: { taskId, sources }, result: "success" });
-    const { fileName } = JSON.parse(task.destination ?? "{}") as { fileName?: string };
-    return { path: filePath, size, fileName: fileName || "download.zip" };
-  }
-
-  /** Download archives are throwaway; drop the ones nobody fetched within a day. */
-  async cleanupExpiredDownloads(): Promise<void> {
-    const dir = path.join(this.appDataDir, "temp", "downloads");
-    const entries = await fsp.readdir(dir).catch(() => [] as string[]);
-    for (const entry of entries) {
-      const filePath = path.join(dir, entry);
-      const stat = await fsp.stat(filePath).catch(() => null);
-      if (stat && Date.now() - stat.mtimeMs > downloadMaxAgeMs) await fsp.rm(filePath, { force: true });
-    }
-  }
-
-  private downloadPath(taskId: string): string {
-    return path.join(this.appDataDir, "temp", "downloads", `${taskId}.zip`);
   }
 
   async runExtract(task: FileTask, actor: Actor): Promise<void> {
@@ -1738,14 +1676,6 @@ export class TaskService {
       return;
     }
 
-    if (input.type === "download_zip") {
-      for (const source of input.sources) {
-        const safe = await this.paths.resolveExisting(source.rootSlug, source.path);
-        this.permissions.require(actor, "view", safe.root, safe.logicalPath);
-      }
-      return;
-    }
-
     if (input.type === "extract") {
       const destination = this.requiredDestination(input);
       const dest = await this.paths.resolveExisting(destination.rootSlug, destination.path);
@@ -2037,13 +1967,6 @@ function nameKept(landings: Landing[], there: Map<string, FolderEntry>): void {
     landing.mode = "new";
     names.add(landing.name);
   }
-}
-
-function downloadFileName(sources: Array<{ path: string }>): string {
-  const single = sources.length === 1 ? nfc(path.posix.basename(sources[0]!.path)) : "";
-  if (single) return `${single}.zip`;
-  const stamp = new Date().toISOString().slice(0, 19).replaceAll(":", "").replace("T", "-");
-  return `Kago-${stamp}.zip`;
 }
 
 function taskFailureMessage(error: unknown): string {

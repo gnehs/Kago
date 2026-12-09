@@ -71,7 +71,6 @@ export type TaskType =
   | "restore_trash"
   | "empty_trash"
   | "compress"
-  | "download_zip"
   | "extract"
   | "thumbnail"
   | "sync"
