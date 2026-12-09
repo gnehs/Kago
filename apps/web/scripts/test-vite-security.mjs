@@ -51,7 +51,8 @@ function request(server, requestPath) {
       res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
     });
     req.on("error", reject);
-    req.setTimeout(10_000, () => req.destroy(new Error(`Timed out requesting ${requestPath}`)));
+    // The first request for a dependency waits for Vite to bundle it, which on a busy CI runner can take a while.
+    req.setTimeout(30_000, () => req.destroy(new Error(`Timed out requesting ${requestPath}`)));
   });
 }
 
