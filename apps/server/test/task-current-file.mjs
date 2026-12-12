@@ -18,6 +18,7 @@ import { taskKinds } from "../src/services/task-kinds.ts";
 import { TaskService } from "../src/services/task.service.ts";
 import { RcloneClient, rcloneSocketPath } from "../src/storage/rclone-client.ts";
 import { RemoteStorage } from "../src/storage/remote-storage.ts";
+import { testEnv } from "./helpers.mjs";
 
 const names = Array.from({ length: 12 }, (_, index) => `sub/f${index}.txt`);
 
@@ -32,7 +33,7 @@ async function harness(t) {
     await mkdir(path.dirname(path.join(dataDir, "family", "album", name)), { recursive: true });
     await writeFile(path.join(dataDir, "family", "album", name), "x");
   }
-  const env = { port: 0, dataDir, appDataDir, sessionSecret: "current-file-test-session-secret", nodeEnv: "test" };
+  const env = testEnv({ dataDir, appDataDir });
   const db = openDb(env);
   const events = [];
   const publisher = { publish: (event) => events.push(event) };

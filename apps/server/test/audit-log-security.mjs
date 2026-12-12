@@ -9,6 +9,7 @@ import { buildApp } from "../dist/app.js";
 import { openDb } from "../src/db/db.ts";
 import { auditActions, auditCategories, classify, retiredActions } from "../src/lib/audit-actions.ts";
 import { AuditService, auditQuerySchema, auditRunMembersSchema, placeAuditRows } from "../src/services/audit.service.ts";
+import { testEnv } from "./helpers.mjs";
 
 const T = 1_700_000_000;
 
@@ -274,7 +275,7 @@ test("only an administrator can read the log, and a share link's token is not in
   const appDataDir = path.join(dir, "app-data");
   await mkdir(path.join(dataDir, "photos"), { recursive: true });
   await mkdir(appDataDir, { recursive: true });
-  const app = await buildApp({ port: 0, dataDir, appDataDir, sessionSecret: "audit-log-test-session-secret", nodeEnv: "test" });
+  const app = await buildApp(testEnv({ dataDir, appDataDir }));
   t.after(async () => {
     await app.close();
     await rm(dir, { recursive: true, force: true });
@@ -328,7 +329,7 @@ test("a thumbnail is drawn without a row, a refused one leaves its denial, and a
   await mkdir(path.join(dataDir, "photos"), { recursive: true });
   await mkdir(appDataDir, { recursive: true });
   await writeFile(path.join(dataDir, "photos", "note.txt"), "a note");
-  const app = await buildApp({ port: 0, dataDir, appDataDir, sessionSecret: "audit-log-test-session-secret", nodeEnv: "test" });
+  const app = await buildApp(testEnv({ dataDir, appDataDir }));
   t.after(async () => {
     await app.close();
     await rm(dir, { recursive: true, force: true });

@@ -19,9 +19,8 @@ import { StorageService } from "../src/services/storage.service.ts";
 import { TaskService } from "../src/services/task.service.ts";
 import { RcloneClient, rcloneSocketPath } from "../src/storage/rclone-client.ts";
 import { RemoteStorage } from "../src/storage/remote-storage.ts";
-import { client, waitFor, waitTask } from "./helpers.mjs";
+import { client, testEnv, waitFor, waitTask } from "./helpers.mjs";
 
-const testEnv = (fixture) => ({ port: 0, dataDir: fixture.dataDir, appDataDir: fixture.appDataDir, sessionSecret: "trash-contents-test-session-secret", nodeEnv: "test" });
 
 test("the Trash records what each item is, which action threw it away and whose it is, and what it lists stays within who may see it", async () => {
   const baseDir = await mkdtemp(path.join(tmpdir(), "kago-trash-contents."));
@@ -157,7 +156,7 @@ async function trashHarness(t) {
   const appDataDir = path.join(baseDir, "app-data");
   await mkdir(path.join(dataDir, "family"), { recursive: true });
   await mkdir(path.join(appDataDir, "trash"), { recursive: true });
-  const env = { port: 0, dataDir, appDataDir, sessionSecret: "trash-measure-test-session-secret", nodeEnv: "test" };
+  const env = testEnv({ dataDir, appDataDir });
   const db = openDb(env);
   const events = [];
   const publisher = { publish: (event) => events.push(event) };

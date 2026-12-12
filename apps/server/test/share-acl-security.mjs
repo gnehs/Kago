@@ -5,6 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
+import { testEnv } from "./helpers.mjs";
 
 test("share links stay within what their creator may currently do in the location", async () => {
   const fixture = await createFixture();
@@ -278,16 +279,6 @@ test("a share's link can be copied again by whoever manages it, and given a new 
     await rm(fixture.baseDir, { recursive: true, force: true });
   }
 });
-
-function testEnv(fixture) {
-  return {
-    port: 0,
-    dataDir: fixture.dataDir,
-    appDataDir: fixture.appDataDir,
-    sessionSecret: "share-acl-test-session-secret",
-    nodeEnv: "test"
-  };
-}
 
 async function createFixture() {
   const baseDir = await mkdtemp(path.join(tmpdir(), "kago-share-acl."));

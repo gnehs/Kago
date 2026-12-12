@@ -11,7 +11,6 @@ export type Env = {
   webDistDir?: string;
   initialAdminEmail?: string;
   initialAdminPassword?: string;
-  nodeEnv: string;
   /**
    * Whether, and how far, the `X-Forwarded-*` headers of a reverse proxy are believed: how many proxies stand in
    * front, or the addresses they connect from. Without it everyone appears to come from the proxy itself.
@@ -23,7 +22,6 @@ export function loadEnv(): Env {
   const cwd = process.cwd();
   const appDataDir = process.env.APP_DATA_DIR ?? path.join(cwd, "app-data");
   const dataDir = process.env.DATA_DIR ?? path.join(cwd, "data");
-  const nodeEnv = process.env.NODE_ENV ?? "development";
   fs.mkdirSync(appDataDir, { recursive: true });
   fs.mkdirSync(dataDir, { recursive: true });
   const sessionSecret = resolveSessionSecret(appDataDir);
@@ -46,7 +44,6 @@ export function loadEnv(): Env {
     webDistDir: process.env.WEB_DIST_DIR,
     initialAdminEmail: process.env.ADMIN_EMAIL,
     initialAdminPassword: process.env.ADMIN_PASSWORD,
-    nodeEnv,
     trustProxy: resolveTrustProxy(process.env.TRUST_PROXY)
   };
 }

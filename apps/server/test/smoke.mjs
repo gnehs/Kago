@@ -15,6 +15,7 @@ import { loadEnv } from "../dist/config/env.js";
 import { MediaService } from "../dist/services/media.service.js";
 import { Transcoder } from "../dist/services/transcoder.js";
 import { publicError } from "../dist/lib/errors.js";
+import { testEnv } from "./helpers.mjs";
 
 // Every sync runs through rclone, which a development machine may not have.
 const rcloneInstalled = spawnSync("rclone", ["version"]).status === 0;
@@ -748,7 +749,6 @@ test("production startup creates a persisted session secret and rejects recursiv
     delete process.env.WEB_DIST_DIR;
 
     const env = loadEnv();
-    assert.equal(env.nodeEnv, "production");
     assert.ok(env.sessionSecret.length >= 32);
     assert.equal((await readFile(path.join(fixture.appDataDir, "session.secret"), "utf8")).trim(), env.sessionSecret);
 
@@ -1788,16 +1788,6 @@ test("seeking back to a segment that was pruned re-encodes it instead of waiting
     await rm(fixture.baseDir, { recursive: true, force: true });
   }
 });
-
-function testEnv(fixture) {
-  return {
-    port: 0,
-    dataDir: fixture.dataDir,
-    appDataDir: fixture.appDataDir,
-    sessionSecret: "smoke-test-session-secret",
-    nodeEnv: "test"
-  };
-}
 
 async function createFixture(prefix) {
   const baseDir = await mkdtemp(path.join(tmpdir(), prefix));

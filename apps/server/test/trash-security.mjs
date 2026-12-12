@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import test from "node:test";
 import AdmZip from "adm-zip";
 import { buildApp } from "../dist/app.js";
-import { client, waitTask } from "./helpers.mjs";
+import { client, testEnv, waitTask } from "./helpers.mjs";
 
 test("a location's trash and its top can't be reached through copy, move, extract or a download", async () => {
   const baseDir = await mkdtemp(path.join(tmpdir(), "kago-trash-security."));
@@ -22,7 +22,7 @@ test("a location's trash and its top can't be reached through copy, move, extrac
   archive.addFile(".kago-trash/hidden.txt", Buffer.from("hidden canary"));
   archive.writeZip(path.join(family, "sneak.zip"));
 
-  const app = await buildApp({ port: 0, dataDir, appDataDir, sessionSecret: "trash-security-test-session-secret", nodeEnv: "test" });
+  const app = await buildApp(testEnv({ dataDir, appDataDir }));
   const admin = client(app);
   try {
     await app.ready();

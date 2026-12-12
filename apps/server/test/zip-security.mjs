@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import test from "node:test";
 import AdmZip from "adm-zip";
 import { buildApp } from "../dist/app.js";
-import { client, waitTask } from "./helpers.mjs";
+import { client, testEnv, waitTask } from "./helpers.mjs";
 
 test("extract rejects a small stored archive with a forged huge size without writing it", async () => {
   const fixture = await createFixture("kago-zip-bomb.");
@@ -181,10 +181,6 @@ function storedZip(fileName, content, declaredSize = content.length) {
   end.writeUInt32LE(central.length, 12);
   end.writeUInt32LE(local.length, 16);
   return Buffer.concat([local, central, end]);
-}
-
-function testEnv(fixture) {
-  return { port: 0, dataDir: fixture.dataDir, appDataDir: fixture.appDataDir, sessionSecret: "zip-test-session-secret", nodeEnv: "test" };
 }
 
 async function createFixture(prefix) {

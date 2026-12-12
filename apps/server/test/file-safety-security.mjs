@@ -22,6 +22,7 @@ import { taskKinds } from "../src/services/task-kinds.ts";
 import { TaskService } from "../src/services/task.service.ts";
 import { RcloneClient, rcloneSocketPath } from "../src/storage/rclone-client.ts";
 import { RemoteStorage } from "../src/storage/remote-storage.ts";
+import { testEnv } from "./helpers.mjs";
 
 /**
  * Tasks run here in the test's own thread, the way a task worker runs them, so that what the disk does can be
@@ -34,7 +35,7 @@ async function harness(t, folders = ["family", "other"]) {
   const appDataDir = path.join(baseDir, "app-data");
   for (const folder of folders) await mkdir(path.join(dataDir, folder), { recursive: true });
   for (const folder of ["trash", "temp"]) await mkdir(path.join(appDataDir, folder), { recursive: true });
-  const env = { port: 0, dataDir, appDataDir, sessionSecret: "file-safety-test-session-secret", nodeEnv: "test" };
+  const env = testEnv({ dataDir, appDataDir });
   const db = openDb(env);
   const events = { publish() {} };
   const audit = new AuditService(db);

@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { buildApp } from "../src/app.ts";
 import { CompatibilityService } from "../src/services/compatibility.service.ts";
+import { testEnv } from "./helpers.mjs";
 
 const ENCODERS = [
   " V....D libx264 H.264 encoder",
@@ -489,13 +490,7 @@ test("failed device discovery remains unknown while configured VA-API checks and
 
 test("server diagnostics endpoint requires CSRF, authentication, and an administrator", async () => {
   const fixture = await createFixture();
-  const app = await buildApp({
-    port: 0,
-    dataDir: fixture.dataDir,
-    appDataDir: fixture.appDataDir,
-    sessionSecret: "compatibility-test-session-secret",
-    nodeEnv: "test"
-  });
+  const app = await buildApp(testEnv(fixture));
   const admin = client(app);
 
   try {

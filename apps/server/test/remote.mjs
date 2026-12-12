@@ -15,6 +15,7 @@ import AdmZip from "adm-zip";
 import { buildApp } from "../dist/app.js";
 import { nextRun } from "../dist/services/sync.service.js";
 import { RcloneClient, rcloneSocketPath } from "../dist/storage/rclone-client.js";
+import { testEnv } from "./helpers.mjs";
 
 const remote = process.env.KAGO_TEST_REMOTE ? JSON.parse(process.env.KAGO_TEST_REMOTE) : null;
 const port = Number(process.env.KAGO_TEST_PORT ?? 18999);
@@ -37,7 +38,7 @@ test("a remote location behaves like a local one", { skip: remote ? false : "KAG
   await mkdir(appDataDir, { recursive: true });
   await writeFile(path.join(dataDir, "local", "album", "one.txt"), "one");
   await writeFile(path.join(dataDir, "local", "album", "nested", "two.txt"), "two two");
-  const app = await buildApp({ port, dataDir, appDataDir, sessionSecret: "remote-test-session-secret", nodeEnv: "test" });
+  const app = await buildApp(testEnv({ dataDir, appDataDir }, { port }));
   // ffmpeg reads remote files back from the server itself, so it has to be listening.
   await app.listen({ host: "127.0.0.1", port });
   const api = client(`http://127.0.0.1:${port}`);
@@ -486,7 +487,7 @@ test("a whole server is one location with its shares at the top", { skip: proces
   await mkdir(path.join(dataDir, "local"), { recursive: true });
   await mkdir(appDataDir, { recursive: true });
   await writeFile(path.join(dataDir, "local", "note.txt"), "note");
-  const app = await buildApp({ port, dataDir, appDataDir, sessionSecret: "remote-test-session-secret", nodeEnv: "test" });
+  const app = await buildApp(testEnv({ dataDir, appDataDir }, { port }));
   await app.listen({ host: "127.0.0.1", port });
   const api = client(`http://127.0.0.1:${port}`);
 

@@ -5,7 +5,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
-import { client, waitTask } from "./helpers.mjs";
+import { client, testEnv, waitTask } from "./helpers.mjs";
 
 test("a rule covers a whole location, and a location without one cannot be reached", async () => {
   const fixture = await createFixture("kago-location-acl.");
@@ -177,10 +177,6 @@ test("an account that was a guest becomes a standard user, and no new one can be
     await rm(fixture.baseDir, { recursive: true, force: true });
   }
 });
-
-function testEnv(fixture) {
-  return { port: 0, dataDir: fixture.dataDir, appDataDir: fixture.appDataDir, sessionSecret: "location-acl-test-session-secret", nodeEnv: "test" };
-}
 
 async function createFixture(prefix) {
   const baseDir = await mkdtemp(path.join(tmpdir(), prefix));

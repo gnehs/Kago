@@ -6,6 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
+import { testEnv } from "./helpers.mjs";
 
 // Every sync runs through rclone, and every conversion through ffmpeg, which a development machine may not have.
 const rcloneInstalled = spawnSync("rclone", ["version"]).status === 0;
@@ -18,7 +19,7 @@ async function server(t) {
   for (const folder of ["in", "out"]) await mkdir(path.join(dataDir, "media", folder), { recursive: true });
   await mkdir(appDataDir, { recursive: true });
   await writeFile(path.join(dataDir, "media", "in", "note.txt"), "note");
-  const app = await buildApp({ port: 0, dataDir, appDataDir, sessionSecret: "job-runs-test-session-secret", nodeEnv: "test" });
+  const app = await buildApp(testEnv({ dataDir, appDataDir }));
   await app.ready();
   const store = new DatabaseSync(path.join(appDataDir, "app.db"));
   t.after(async () => {

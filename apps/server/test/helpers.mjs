@@ -27,6 +27,11 @@ export function client(app) {
   };
 }
 
+/** The environment every suite hands `buildApp`: its own folders, a fixed secret, no port. */
+export function testEnv(fixture, overrides = {}) {
+  return { port: 0, dataDir: fixture.dataDir, appDataDir: fixture.appDataDir, sessionSecret: "kago-test-session-secret", ...overrides };
+}
+
 export async function waitTask(api, taskId) {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const task = await api.get(`/api/tasks/${taskId}`);

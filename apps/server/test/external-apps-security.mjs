@@ -11,6 +11,7 @@ import { readIcon, ICON_MAX_BYTES } from "../src/lib/icon-image.ts";
 import { fetchPublic, isPublicAddress } from "../src/lib/public-fetch.ts";
 import { sanitizeSvg } from "../src/lib/svg-sanitize.ts";
 import { IconLibraryService } from "../src/services/icon-library.service.ts";
+import { testEnv } from "./helpers.mjs";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
 const base64 = (data) => Buffer.from(data).toString("base64");
@@ -288,7 +289,7 @@ test("a service is asked whether it may be framed, and nothing else", async (t) 
 
 test("a shortcut is its maker's own unless an administrator shares it", async () => {
   const fixture = await createFixture();
-  const app = await buildApp({ port: 0, dataDir: fixture.dataDir, appDataDir: fixture.appDataDir, sessionSecret: "external-apps-test-session-secret", nodeEnv: "test" });
+  const app = await buildApp(testEnv(fixture));
   const admin = client(app);
   const alice = client(app);
   const bob = client(app);

@@ -5,6 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
 import { pluginPolicy, PluginService } from "../src/services/plugin.service.ts";
+import { testEnv } from "./helpers.mjs";
 
 const manifest = (name, api = 1, extra = {}) => ({
   name,
@@ -118,7 +119,7 @@ test("plugin files are served sandboxed from inside their folder only, and the A
   const dir = await addPlugin(fixture.pluginsDir, "good", manifest("good-plugin"), { "index.html": "<!doctype html><title>plugin</title>", "assets/main.js": "export {}" });
   await symlink(outside, path.join(dir, "dist", "leak.txt"));
   await addPlugin(fixture.pluginsDir, "future", manifest("future-plugin", 2));
-  const app = await buildApp({ port: 0, dataDir: fixture.dataDir, appDataDir: fixture.appDataDir, sessionSecret: "plugin-test-session-secret-0123456789", nodeEnv: "test" });
+  const app = await buildApp(testEnv(fixture));
   try {
     await app.ready();
     const setup = await app.inject({ method: "POST", url: "/api/auth/setup", headers: { "x-kago-csrf": "1" }, payload: { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" } });

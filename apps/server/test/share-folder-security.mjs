@@ -6,7 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
-import { client } from "./helpers.mjs";
+import { client, testEnv } from "./helpers.mjs";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const CANARIES = ["outside canary", "sibling canary", "trash canary"];
@@ -371,10 +371,6 @@ function zipNames(buffer) {
     names.push(buffer.subarray(at + 46, at + 46 + nameLength).toString("utf8"));
   }
   return names;
-}
-
-function testEnv(fixture) {
-  return { port: 0, dataDir: fixture.dataDir, appDataDir: fixture.appDataDir, sessionSecret: "share-folder-test-session-secret", nodeEnv: "test" };
 }
 
 async function createFixture() {

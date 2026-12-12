@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
 import { trimDetail } from "../dist/lib/failure.js";
+import { testEnv } from "./helpers.mjs";
 
 const ffmpegInstalled = spawnSync("ffmpeg", ["-version"]).status === 0;
 const rcloneInstalled = spawnSync("rclone", ["version"]).status === 0;
@@ -16,7 +17,7 @@ const old = new Date(Date.now() - 3600_000);
 async function open(baseDir, setup) {
   const dataDir = path.join(baseDir, "data");
   const appDataDir = path.join(baseDir, "app-data");
-  const app = await buildApp({ port: 0, dataDir, appDataDir, sessionSecret: "run-failures-test-session-secret", nodeEnv: "test" });
+  const app = await buildApp(testEnv({ dataDir, appDataDir }));
   await app.ready();
   let cookie = "";
   const request = async (method, url, body) => {
