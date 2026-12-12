@@ -20,6 +20,7 @@ import type { AuditService } from "./audit.service.js";
 import { sharesAreFixed, type PathService, type SafePath } from "./path.service.js";
 import type { PermissionService } from "./permission.service.js";
 import type { FileStat, StorageService } from "./storage.service.js";
+import type { TaskHandle } from "./task-progress.js";
 import type { Actor, FileRef, FileTask } from "./types.js";
 
 /** How many files one conversion may be asked for at a time; a whole folder is what a job is for. */
@@ -81,17 +82,6 @@ export const remuxInputSchema = z.object({
 });
 
 export type RemuxInputSpec = z.infer<typeof remuxInputSchema>;
-
-/** How a running task hears of what its work is doing, and says when to give up. */
-export type TaskHandle = {
-  show(currentPath: string): void;
-  totals(files: number, bytes: number): Promise<void>;
-  bytes(bytes: number): void;
-  files(files: number): void;
-  /** How many frames a second a video is being made at, and how tall it comes out. */
-  pace(fps: number, height: number | null): void;
-  stopped(): boolean;
-};
 
 type Walked = { rel: string; size: number; mtimeMs: number; directory: boolean };
 
@@ -222,7 +212,7 @@ export class ConvertService {
     const folder = await this.writableFolder(actor, input.destination);
     const sources = [];
     for (const source of input.sources) sources.push(await this.file(actor, source));
-    await handle.totals(sources.length, sources.reduce((sum, source) => sum + source.stat.size, 0));
+    handle.totals(sources.length, sources.reduce((sum, source) => sum + source.stat.size, 0));
     const taken = await this.taken(folder);
     // What the folder held before this run: a source whose conversion is already among it was done by an earlier one.
     const present = new Set(taken);
@@ -279,7 +269,7 @@ export class ConvertService {
       else work.push(file);
     }
     for (const file of found.failedBefore) skip(file, "failed_earlier");
-    await handle.totals(work.length, work.reduce((sum, file) => sum + file.size, 0));
+    handle.totals(work.length, work.reduce((sum, file) => sum + file.size, 0));
     const folders = new Map<string, { folder: SafePath; taken: Set<string> }>();
     for (const file of work) {
       const logical = path.posix.join(input.logicalPath, file.rel);
@@ -565,7 +555,7 @@ export class ConvertService {
     const name = nfc(/\.mk[va]$/i.test(spec.name) ? spec.name : `${spec.name}.mkv`);
     await this.storage.assertNameAvailable(folder, name);
     await this.taken(folder);
-    await handle.totals(1, stat.size);
+    handle.totals(1, stat.size);
     handle.show(source.logicalPath);
 
     const input = this.storage.mediaInput(source);

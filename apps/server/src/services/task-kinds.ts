@@ -2,6 +2,7 @@ import path from "node:path";
 import type { TaskType } from "@kago/contract";
 import type { Db } from "../db/db.js";
 import type { FsChanged } from "../ws/events.js";
+import type { TaskProgress } from "./task-progress.js";
 import type { TaskService } from "./task.service.js";
 import type { Actor, FileRef, FileTask } from "./types.js";
 
@@ -36,7 +37,7 @@ type Announce = {
 
 export type TaskKind = {
   lane: TaskLane;
-  run(tasks: TaskService, task: FileTask, actor: Actor): Promise<void>;
+  run(tasks: TaskService, task: FileTask, actor: Actor, progress: TaskProgress): Promise<void>;
   /**
    * What a retry checks again before it queues the task as it was. A type asked for through `create` gives back what
    * that logged of it, which the retry logs again.
@@ -67,14 +68,14 @@ export const taskKinds: Record<TaskType, TaskKind> = {
   copy: {
     lane: "files",
     claims: carried,
-    run: (tasks, task, actor) => tasks.runCopyLike(task, actor, false),
+    run: (tasks, task, actor, progress) => tasks.runCopyLike(task, actor, progress, false),
     recheck: asked,
     changes: ({ into, folder }) => into && folder(into)
   },
   move: {
     lane: "files",
     claims: carried,
-    run: (tasks, task, actor) => tasks.runCopyLike(task, actor, true),
+    run: (tasks, task, actor, progress) => tasks.runCopyLike(task, actor, progress, true),
     recheck: asked,
     changes: ({ into, sources, folder, leaving }) => {
       if (!into) return;
@@ -85,20 +86,20 @@ export const taskKinds: Record<TaskType, TaskKind> = {
   delete_to_trash: {
     lane: "removal",
     claims: sourcesOnly,
-    run: (tasks, task, actor) => tasks.runTrash(task, actor),
+    run: (tasks, task, actor, progress) => tasks.runTrash(task, actor, progress),
     recheck: asked,
     changes: ({ sources, leaving }) => sources.forEach(leaving)
   },
   delete: {
     lane: "removal",
     claims: sourcesOnly,
-    run: (tasks, task, actor) => tasks.runDelete(task, actor),
+    run: (tasks, task, actor, progress) => tasks.runDelete(task, actor, progress),
     recheck: asked,
     changes: ({ sources, leaving }) => sources.forEach(leaving)
   },
   restore_trash: {
     lane: "removal",
-    run: (tasks, task, actor) => tasks.runRestore(task, actor),
+    run: (tasks, task, actor, progress) => tasks.runRestore(task, actor, progress),
     recheck: asked,
     changes: ({ db, sources, folder }) => {
       // Each source names an item of the Trash, which remembers where it came from.
@@ -108,32 +109,32 @@ export const taskKinds: Record<TaskType, TaskKind> = {
       }
     }
   },
-  empty_trash: { lane: "removal", run: (tasks, task, actor) => tasks.runEmptyTrash(task, actor), recheck: asked, changes: nothing },
+  empty_trash: { lane: "removal", run: (tasks, task, actor, progress) => tasks.runEmptyTrash(task, actor, progress), recheck: asked, changes: nothing },
   compress: {
     lane: "files",
     claims: sourcesAndTarget,
-    run: (tasks, task, actor) => tasks.runCompress(task, actor),
+    run: (tasks, task, actor, progress) => tasks.runCompress(task, actor, progress),
     recheck: asked,
     changes: ({ into, folder }) => into && folder({ rootSlug: into.rootSlug, path: path.posix.dirname(into.path) })
   },
   extract: {
     lane: "files",
     claims: sourcesAndTarget,
-    run: (tasks, task, actor) => tasks.runExtract(task, actor),
+    run: (tasks, task, actor, progress) => tasks.runExtract(task, actor, progress),
     recheck: asked,
     changes: ({ into, tree }) => into && tree(into)
   },
   sync: {
     lane: "files",
     claims: ({ sources, destination: { sync } }) => (sync?.destination ? [...sources, sync.destination] : sources),
-    run: (tasks, task, actor) => tasks.runSync(task, actor),
+    run: (tasks, task, actor, progress) => tasks.runSync(task, actor, progress),
     recheck: (tasks, task, actor) => tasks.assertSyncTask(actor, task),
     changes: ({ destination: { sync }, tree }) => sync?.destination && !sync.options?.dryRun && tree(sync.destination),
     jobOf: (destination) => destination.sync?.jobId
   },
   convert: {
     lane: "media",
-    run: (tasks, task, actor) => tasks.convert.run(task, actor, tasks.handle(task.id)),
+    run: (tasks, task, actor, progress) => tasks.convert.run(task, actor, progress.quiet),
     recheck: media,
     changes: ({ into, destination: { job }, folder, tree }) => {
       if (!into) return;
@@ -147,7 +148,7 @@ export const taskKinds: Record<TaskType, TaskKind> = {
   },
   remux: {
     lane: "media",
-    run: (tasks, task, actor) => tasks.convert.runRemux(task, actor, tasks.handle(task.id)),
+    run: (tasks, task, actor, progress) => tasks.convert.runRemux(task, actor, progress.quiet),
     recheck: media,
     changes: ({ into, folder }) => into && folder(into)
   }

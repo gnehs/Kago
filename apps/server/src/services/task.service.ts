@@ -13,7 +13,7 @@ import { fileRefSchema } from "../lib/file-ref.js";
 import { isSafeLogicalSegment, nfc, safeRelativeZipPath } from "../lib/filename.js";
 import { id, now } from "../lib/ids.js";
 import { logger } from "../lib/logger.js";
-import { bytesToCarry, collectPathStats, copyTree, countEntries, freeName, limiter, mergeTree, movePath, nearestFolder, recoverRemoteReplaced, recoverReplaced, removeTree, replacePath, StoredNames, swapIn, swapInRemote, treeConcurrency, assertTargetOutsideSource, type Clash, type FileHooks, type Found, type FolderEntry, type PathStats } from "../lib/tree-ops.js";
+import { bytesToCarry, collectPathStats, copyTree, countEntries, freeName, limiter, mergeTree, movePath, nearestFolder, recoverRemoteReplaced, recoverReplaced, removeTree, replacePath, StoredNames, swapIn, swapInRemote, treeConcurrency, assertTargetOutsideSource, type Clash, type FileHooks, type FolderEntry, type PathStats } from "../lib/tree-ops.js";
 import { isZipDirectory, isZipSymlink, openZipArchive, zipEntryName } from "../lib/zip-archive.js";
 import { openEncryptedZipEntry, readZipCipherHead, zipCipherOf, zipPasswordFits, ZipPasswordError, type ZipCipher } from "../lib/zip-crypto.js";
 import { SecretBox } from "../lib/secret-box.js";
@@ -27,28 +27,24 @@ import type { TaskPace as Pace, TaskType, TransferConflict } from "@kago/contrac
 import type { EventPublisher } from "../ws/events.js";
 import { ArchivePasswordService } from "./archive-password.service.js";
 import type { AuditService } from "./audit.service.js";
-import { convertInputSchema, convertJobOptionsSchema, ConvertService, remuxInputSchema, type ConvertInput, type ConvertJobRun, type RemuxInputSpec, type TaskHandle } from "./convert.service.js";
+import { convertInputSchema, convertJobOptionsSchema, ConvertService, remuxInputSchema, type ConvertInput, type ConvertJobRun, type RemuxInputSpec } from "./convert.service.js";
 import { liesWithin, sharesAreFixed, type PathService, type SafePath } from "./path.service.js";
 import type { Level, PermissionService } from "./permission.service.js";
 import type { PreferenceService } from "./preference.service.js";
 import type { StorageService } from "./storage.service.js";
 import { SyncReport } from "./sync-report.js";
 import { laneTypes, nextToStart, taskChanges, taskKinds, type TaskLane } from "./task-kinds.js";
+import { TaskCancelledError, TaskProgress } from "./task-progress.js";
 import { TrashService, type RestorableTrashItem } from "./trash.service.js";
-import { allowsTransition, endsTask, taskTransitions, transitionTask, type Transition, type TaskTransition } from "./task-status.js";
+import { allowsTransition, taskTransitions, transitionTask, type Transition, type TaskTransition } from "./task-status.js";
 import { finishedTaskStatuses, sqlStatuses, type Actor, type FileTask, type Root } from "./types.js";
 import { jobBusy, jobIdOf } from "./job-run.js";
 
 const maxExtractEntries = 10_000;
 const maxExtractBytes = 1024 * 1024 * 1024 * 2;
-const progressFlushIntervalMs = 500;
-const progressFlushBytes = 1024 * 1024 * 16;
-const cancelCheckIntervalMs = 300;
 /** How many files rclone carries at a time. */
 const transferConcurrency = 8;
 const finishedStatuses = sqlStatuses(finishedTaskStatuses);
-/** A worker still holds these, and may write what it has counted. */
-const heldStatuses = sqlStatuses(["running", "cancelling"]);
 /** A replacement begun before this was loaded belongs to a run that stopped; see `recoverReplaced`. */
 const LOADED_AT = Date.now();
 const finishedTaskMaxAgeSeconds = 7 * 24 * 60 * 60;
@@ -118,12 +114,7 @@ type PlannedZipSource = { safe: SafePath; entries: PlannedZipEntry[] };
 /** A service that owns the saved jobs some tasks are runs of, and runs such a task's job again in its place. */
 type JobRetry = { retryRun(actor: Actor, task: FileTask): Promise<FileTask | null> };
 
-/** Thrown inside a running task once its row is no longer `running`. */
-class TaskCancelledError extends Error {}
-
 export class TaskService {
-  private readonly progressBuffers = new Map<string, ProgressBuffer>();
-  private readonly cancelChecks = new Map<string, number>();
   private secretBox: SecretBox | null = null;
   readonly archivePasswords: ArchivePasswordService;
   readonly convert: ConvertService;
@@ -240,18 +231,6 @@ export class TaskService {
     else await this.convert.assertConvert(actor, convertInputSchema.parse({ sources: JSON.parse(task.sources_json), destination, spec }));
   }
 
-  /** What a conversion is given to say how it is getting on. */
-  handle(taskId: string): TaskHandle {
-    return {
-      show: (currentPath) => this.show(taskId, currentPath),
-      totals: (files, bytes) => this.updateTotals(taskId, files, bytes),
-      bytes: (bytes) => this.countBytes(taskId, bytes),
-      files: (files) => this.countFiles(taskId, files),
-      pace: (fps, height) => this.setPace(taskId, fps, height),
-      stopped: () => this.isCancelled(taskId)
-    };
-  }
-
   private insertTask(task: FileTask): void {
     try {
       this.db
@@ -339,11 +318,11 @@ export class TaskService {
   }
 
   /** Removes for good the items of the trash a task names. One that has gone since, or is not the actor's, is passed over. */
-  async runEmptyTrash(task: FileTask, actor: Actor): Promise<void> {
+  async runEmptyTrash(task: FileTask, actor: Actor, progress: TaskProgress): Promise<void> {
     const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
     const operations = [];
     let total = 0;
-    const found = this.counter(task.id);
+    const found = progress.counter();
     for (const source of sources) {
       const target = await this.trash.emptiable(actor, source.path);
       if (!target) continue;
@@ -351,16 +330,15 @@ export class TaskService {
       total += entries;
       operations.push({ target, entries });
     }
-    await this.updateTotals(task.id, total, 0);
+    progress.totals(total, 0);
     for (const { target, entries } of operations) {
-      await this.progress(task.id, target.item.original_path);
+      progress.show(target.item.original_path);
       let counted = 0;
       await this.trash.discard(target, () => {
-        this.assertNotCancelled(task.id);
+        progress.files(1);
         counted += 1;
-        this.countFiles(task.id, 1);
       });
-      await this.bumpProcessed(task.id, entries - counted);
+      progress.files(entries - counted);
     }
     // One item is named, so that the log says which file was removed for good; many are only counted.
     const [only] = operations.length === 1 ? operations : [];
@@ -390,10 +368,9 @@ export class TaskService {
 
   /**
    * Moves a task along `taskTransitions` and tells whoever can see it. False, with the row untouched, when the task's
-   * status does not allow the move. What a task had counted is written before it ends.
+   * status does not allow the move.
    */
   transition<N extends TaskTransition>(taskId: string, name: N, ...[error]: N extends "fail" ? [error: string] : []): boolean {
-    if (endsTask(name)) this.flushProgress(taskId, true);
     if (!transitionTask(this.db, taskId, name, error)) return false;
     const { tell }: Transition = taskTransitions[name];
     if (!tell) return true;
@@ -516,6 +493,7 @@ export class TaskService {
   }
 
   async runTask(task: FileTask, actor: Actor): Promise<void> {
+    const progress = new TaskProgress(this.db, this.events, task);
     try {
       this.audit.write({
         actorType: "user",
@@ -524,10 +502,13 @@ export class TaskService {
         target: { taskId: task.id, type: task.type },
         result: "success"
       });
-      await taskKinds[task.type].run(this, task, actor);
+      await taskKinds[task.type].run(this, task, actor, progress);
+      // What it had told is written while the row still takes it, before the task ends.
+      progress.flush();
       this.transition(task.id, "done");
       for (const change of taskChanges(this.db, task)) this.events.publish(change);
     } catch (error) {
+      progress.flush();
       if (error instanceof TaskCancelledError || error instanceof RcloneJobStopped || error instanceof ConvertStopped) return;
       // Before the task is told to have failed, so that whoever hears of it finds the reason there.
       if ((task.type === "convert" || task.type === "sync") && !(error instanceof AppError && error.code === "CONVERT_PARTLY_FAILED")) {
@@ -547,7 +528,6 @@ export class TaskService {
       });
     } finally {
       this.transition(task.id, "settle");
-      this.cancelChecks.delete(task.id);
       this.db.prepare("UPDATE tasks SET pace_fps = NULL, pace_height = NULL WHERE id = ? AND pace_fps IS NOT NULL").run(task.id);
     }
   }
@@ -628,7 +608,7 @@ export class TaskService {
     return merging && mergeable ? { mode: "merge", name, directory, clash: merging, occupant } : { mode: "replace", name, directory, occupant };
   }
 
-  async runCopyLike(task: FileTask, actor: Actor, move: boolean): Promise<void> {
+  async runCopyLike(task: FileTask, actor: Actor, progress: TaskProgress, move: boolean): Promise<void> {
     const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
     const destination = JSON.parse(task.destination ?? "{}") as { rootSlug: string; path: string; options?: { conflicts?: Conflicts } };
     const conflicts = destination.options?.conflicts ?? {};
@@ -637,7 +617,7 @@ export class TaskService {
     const resolving = limiter(treeConcurrency);
     const resolved = await Promise.all(sources.map((source) => resolving(() => this.paths.resolveExisting(source.rootSlug, source.path))));
     // Anything with a remote end is carried by rclone, which reaches both sides itself.
-    if (isRemote(dest.root) || resolved.some((source) => isRemote(source.root))) return this.runTransfer(task, actor, resolved, dest, move, conflicts);
+    if (isRemote(dest.root) || resolved.some((source) => isRemote(source.root))) return this.runTransfer(progress, actor, resolved, dest, move, conflicts);
 
     const operations: Array<{ safeSource: SafePath; landing: Landing; bytes: number; files: number }> = [];
     const targetPaths = new Set<string>();
@@ -645,7 +625,7 @@ export class TaskService {
     const there = await this.entries(dest);
     let totalBytes = 0;
     let totalFiles = 0;
-    const found = this.counter(task.id);
+    const found = progress.counter();
     for (const safeSource of resolved) {
       this.permissions.require(actor, move ? "edit" : "view", safeSource.root, safeSource.logicalPath);
       // A location's top holds its trash, which is nobody's to carry elsewhere.
@@ -668,7 +648,7 @@ export class TaskService {
       operations.push({ safeSource, landing, bytes: stats.bytes, files });
     }
     nameKept(operations.map((operation) => operation.landing), there);
-    await this.updateTotals(task.id, totalFiles, totalBytes);
+    progress.totals(totalFiles, totalBytes);
 
     const stored = new StoredNames(LOADED_AT);
     // The first thing a move cannot rename tells that the rest of it is to be copied too, and all of that is added
@@ -677,7 +657,7 @@ export class TaskService {
     const addUpFrom = async (first: number) => {
       if (addedUp) return;
       addedUp = true;
-      const found = this.counter(task.id);
+      const found = progress.counter();
       for (const operation of operations.slice(first)) {
         const stats = await collectPathStats(operation.safeSource.absolutePath, found);
         const files = Math.max(stats.files, 1);
@@ -686,24 +666,24 @@ export class TaskService {
         operation.files = files;
         operation.bytes = stats.bytes;
       }
-      await this.updateTotals(task.id, totalFiles, totalBytes);
+      progress.totals(totalFiles, totalBytes);
     };
     for (const [index, operation] of operations.entries()) {
       const { safeSource, landing } = operation;
-      await this.progress(task.id, safeSource.logicalPath);
+      progress.show(safeSource.logicalPath);
       let countedFiles = 0;
       let countedBytes = 0;
       const beforeCopy = () => addUpFrom(index);
       const onFile: FileHooks = {
-        started: (from) => this.showWithin(task.id, safeSource, from),
+        started: (from) => progress.showWithin(safeSource, from),
         done: () => {
           countedFiles += 1;
-          this.countFiles(task.id, 1);
+          progress.quiet.files(1);
         }
       };
       const onBytes = (processedBytes: number) => {
         countedBytes += processedBytes;
-        this.bumpProcessedBytes(task.id, processedBytes);
+        progress.bytes(processedBytes);
       };
       if (landing.mode !== "skip") {
         const target = path.join(dest.absolutePath, landing.name);
@@ -725,13 +705,13 @@ export class TaskService {
         });
       }
       // Whatever was not counted on the way: a folder renamed into place, the one an empty folder stands for, what was skipped.
-      this.bumpProcessedBytes(task.id, operation.bytes - countedBytes);
-      await this.bumpProcessed(task.id, operation.files - countedFiles);
+      progress.bytes(operation.bytes - countedBytes);
+      progress.files(operation.files - countedFiles);
     }
   }
 
   /** Copies or moves between locations of which at least one is remote. */
-  private async runTransfer(task: FileTask, actor: Actor, sources: SafePath[], dest: SafePath, move: boolean, conflicts: Conflicts): Promise<void> {
+  private async runTransfer(progress: TaskProgress, actor: Actor, sources: SafePath[], dest: SafePath, move: boolean, conflicts: Conflicts): Promise<void> {
     /** `name` is the source's own; where it lands, and under what name, is in `landing`. */
     type Operation = { source: SafePath; directory: boolean; name: string; files: number; landing: Landing };
     const operations: Operation[] = [];
@@ -740,7 +720,7 @@ export class TaskService {
     const there = await this.entries(dest);
     let totalBytes = 0;
     let totalFiles = 0;
-    const found = this.counter(task.id);
+    const found = progress.counter();
     for (const source of sources) {
       this.permissions.require(actor, move ? "edit" : "view", source.root, source.logicalPath);
       if (source.logicalPath === "/") throw new AppError(400, "Invalid path", "INVALID_PATH");
@@ -768,7 +748,7 @@ export class TaskService {
       operations.push({ source, directory, name, files, landing });
     }
     nameKept(operations.map((operation) => operation.landing), there);
-    await this.updateTotals(task.id, totalFiles, totalBytes);
+    progress.totals(totalFiles, totalBytes);
 
     // Files out of one folder go in one run of rclone, which carries several at a time; a folder is a run of its own.
     const batches: Operation[][] = [];
@@ -804,13 +784,13 @@ export class TaskService {
     };
     for (const batch of batches) {
       const { source, directory, landing } = batch[0]!;
-      await this.progress(task.id, source.logicalPath);
+      progress.show(source.logicalPath);
       // Read before anything is carried, since a move takes the source away. What is merged into keeps its own.
       const tags = landing.mode === "skip" || landing.mode === "merge" ? [] : await this.storage.tags(batch.map((operation) => operation.source));
       const from = this.rcloneAddress(source);
       const files = batch.reduce((sum, operation) => sum + operation.files, 0);
       if (landing.mode === "skip") {
-        await this.bumpProcessed(task.id, files);
+        progress.files(files);
         continue;
       }
       // Where it lands: in the folder that is there when it is merged into one, under its own name otherwise.
@@ -818,13 +798,13 @@ export class TaskService {
       const landsAt = { fs: to.fs, remote: to.remote ? `${to.remote}/${name}` : name };
       const folder = path.posix.dirname(source.logicalPath);
       const onBytes = transferProgress(
-        (bytes) => this.countBytes(task.id, bytes),
+        (bytes) => progress.quiet.bytes(bytes),
         // rclone names what it is carrying from where its run starts: the folder the batch is out of, or the folder
         // that is itself carried. A single file is the one thing the task already shows.
         batch.length > 1
-          ? (carried) => this.show(task.id, path.posix.join(folder, carried))
+          ? (carried) => progress.quiet.show(path.posix.join(folder, carried))
           : directory
-            ? (carried) => this.show(task.id, path.posix.join(source.logicalPath, carried))
+            ? (carried) => progress.quiet.show(path.posix.join(source.logicalPath, carried))
             : undefined
       );
       let countedFiles = 0;
@@ -832,10 +812,10 @@ export class TaskService {
         onBytes(stats);
         // Never past what was found beforehand, so the count cannot overtake its total.
         const done = Math.min(stats.transfers, files);
-        this.countFiles(task.id, done - countedFiles);
+        progress.quiet.files(done - countedFiles);
         countedFiles = Math.max(countedFiles, done);
       };
-      const stopped = () => this.isCancelled(task.id);
+      const stopped = () => progress.stopped();
       const carrying = { _config: { Transfers: transferConcurrency } };
       // rclone leaves alone a file that looks like the one arriving, which where no times are kept is any of the same size.
       const replacing = { IgnoreTimes: true };
@@ -922,7 +902,7 @@ export class TaskService {
         await this.storage.giveTags(dest, operation.landing.name, tags[index] ?? []);
       }
       // rclone counts no transfer for what the remote moved by itself, so the rest is counted once it is done.
-      await this.bumpProcessed(task.id, files - countedFiles);
+      progress.files(files - countedFiles);
     }
   }
 
@@ -967,11 +947,11 @@ export class TaskService {
     else await fsp.rm(path.join(folder.absolutePath, name), { recursive: true, force: true });
   }
 
-  async runTrash(task: FileTask, actor: Actor): Promise<void> {
+  async runTrash(task: FileTask, actor: Actor, progress: TaskProgress): Promise<void> {
     const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
     const operations = [];
     let totalBytes = 0;
-    const found = this.counter(task.id);
+    const found = progress.counter();
     for (const source of sources) {
       const safe = await this.paths.resolveExisting(source.rootSlug, source.path);
       this.permissions.require(actor, "edit", safe.root, safe.logicalPath);
@@ -982,15 +962,15 @@ export class TaskService {
       totalBytes += bytes;
       operations.push({ safe, bytes, measured });
     }
-    await this.updateTotals(task.id, operations.length, totalBytes);
+    progress.totals(operations.length, totalBytes);
 
     for (const { safe, bytes, measured } of operations) {
-      await this.progress(task.id, safe.logicalPath);
-      const streamed = await this.trash.place(actor, safe, task.id, measured, (processedBytes) => this.bumpProcessedBytes(task.id, processedBytes), {
-        started: (from) => this.showWithin(task.id, safe, from)
+      progress.show(safe.logicalPath);
+      const streamed = await this.trash.place(actor, safe, task.id, measured, (processedBytes) => progress.bytes(processedBytes), {
+        started: (from) => progress.showWithin(safe, from)
       });
-      await this.bumpProcessed(task.id);
-      if (!streamed) this.bumpProcessedBytes(task.id, bytes);
+      progress.files();
+      if (!streamed) progress.bytes(bytes);
     }
   }
 
@@ -1030,10 +1010,10 @@ export class TaskService {
     return taken.has(key(name)) ? freeName((candidate) => taken.has(key(candidate)), nfc(name), directory) : name;
   }
 
-  async runRestore(task: FileTask, actor: Actor): Promise<void> {
+  async runRestore(task: FileTask, actor: Actor, progress: TaskProgress): Promise<void> {
     const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
     let totalBytes = 0;
-    const found = this.counter(task.id);
+    const found = progress.counter();
     for (const source of sources) {
       const item = this.trash.getRestorable(actor, source.path);
       const { root } = await this.paths.resolveRootById(item.original_root_id, "/");
@@ -1041,11 +1021,11 @@ export class TaskService {
       await assertRealPathInside(this.trash.requireDirOf(root, item.trash_path), item.trash_path);
       totalBytes += await bytesToCarry(item.trash_path, await nearestFolder(path.join(root.base_path, path.posix.dirname(item.original_path))), found);
     }
-    await this.updateTotals(task.id, sources.length, totalBytes);
+    progress.totals(sources.length, totalBytes);
 
     for (const source of sources) {
       const item = this.trash.getRestorable(actor, source.path);
-      await this.progress(task.id, item.original_path);
+      progress.show(item.original_path);
       const { root } = await this.paths.resolveRootById(item.original_root_id, "/");
       const folder = path.posix.dirname(item.original_path);
       const name = path.posix.basename(item.original_path);
@@ -1060,7 +1040,7 @@ export class TaskService {
         await this.storage.remote.move(safe.root, item.trash_path, path.posix.join(safe.logicalPath, restoredAs), trashed.directory);
         this.trash.markRestored(item.id);
         this.audit.write({ actorType: "user", actorId: actor.id, action: "restore_trash", rootId: item.original_root_id, path: item.original_path, result: "success" });
-        await this.bumpProcessed(task.id);
+        progress.files();
         continue;
       }
       await assertRealPathInside(this.trash.requireDirOf(root, item.trash_path), item.trash_path);
@@ -1068,7 +1048,7 @@ export class TaskService {
       this.permissions.require(actor, "edit", safe.root, safe.logicalPath);
       const target = path.join(safe.absolutePath, await this.restoredName(safe, name, (await fsp.lstat(item.trash_path)).isDirectory()));
       const bytes = await bytesToCarry(item.trash_path, safe.absolutePath);
-      const streamed = await movePath(item.trash_path, target, (processedBytes) => this.bumpProcessedBytes(task.id, processedBytes));
+      const streamed = await movePath(item.trash_path, target, (processedBytes) => progress.bytes(processedBytes));
       this.trash.markRestored(item.id);
       this.audit.write({
         actorType: "user",
@@ -1078,17 +1058,17 @@ export class TaskService {
         path: item.original_path,
         result: "success"
       });
-      if (!streamed) this.bumpProcessedBytes(task.id, bytes);
-      await this.bumpProcessed(task.id);
+      if (!streamed) progress.bytes(bytes);
+      progress.files();
     }
   }
 
   /** Deletes for good, without the detour through the trash: for what would take long to carry there. */
-  async runDelete(task: FileTask, actor: Actor): Promise<void> {
+  async runDelete(task: FileTask, actor: Actor, progress: TaskProgress): Promise<void> {
     const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
     const operations = [];
     let total = 0;
-    const found = this.counter(task.id);
+    const found = progress.counter();
     for (const source of sources) {
       const safe = await this.paths.resolveExisting(source.rootSlug, source.path);
       this.permissions.require(actor, "edit", safe.root, safe.logicalPath);
@@ -1098,33 +1078,31 @@ export class TaskService {
       total += entries;
       operations.push({ safe, entries });
     }
-    await this.updateTotals(task.id, total, 0);
+    progress.totals(total, 0);
     for (const { safe, entries } of operations) {
-      await this.progress(task.id, safe.logicalPath);
+      progress.show(safe.logicalPath);
       let counted = 0;
       if (isRemote(safe.root)) await this.storage.remote.remove(safe.root, safe.logicalPath, (await this.storage.stat(safe)).isDirectory());
       else
         await removeTree(safe.absolutePath, (gone) => {
-          this.assertNotCancelled(task.id);
-          this.showWithin(task.id, safe, gone);
+          progress.showWithin(safe, gone);
+          progress.files(1);
           counted += 1;
-          this.countFiles(task.id, 1);
         });
       // What was counted and had gone by the time it was its turn.
-      await this.bumpProcessed(task.id, entries - counted);
+      progress.files(entries - counted);
       this.audit.write({ actorType: "user", actorId: actor.id, action: "delete", rootId: safe.root.id, path: safe.logicalPath, result: "success" });
     }
   }
 
-  async runCompress(task: FileTask, actor: Actor): Promise<void> {
-    const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
+  async runCompress(task: FileTask, actor: Actor, progress: TaskProgress): Promise<void> {
     const destination = JSON.parse(task.destination ?? "{}") as { rootSlug: string; path: string; options?: CompressOptions };
     const { level, encryption, password } = destination.options ?? {};
     const dest = await this.paths.resolveForCreate(destination.rootSlug, destination.path);
     this.permissions.require(actor, "edit", dest.root, path.posix.dirname(dest.logicalPath));
     const folder = await this.paths.resolveExisting(destination.rootSlug, path.posix.dirname(dest.logicalPath));
     await this.storage.assertNameAvailable(folder, this.storage.name(dest));
-    const zipped = await this.zipSources(task, actor, "view", dest, {
+    const zipped = await this.zipSources(task, actor, progress, "view", dest, {
       level: level ? zipLevels[level] : undefined,
       encryption,
       password: password ? this.secrets().open(password) : undefined
@@ -1146,7 +1124,7 @@ export class TaskService {
     this.db.prepare("UPDATE tasks SET destination = ? WHERE id = ?").run(JSON.stringify(destination), taskId);
   }
 
-  private async zipSources(task: FileTask, actor: Actor, sourceLevel: Level, target: SafePath, options: ZipOptions = {}): Promise<ZipSourcesResult> {
+  private async zipSources(task: FileTask, actor: Actor, progress: TaskProgress, sourceLevel: Level, target: SafePath, options: ZipOptions = {}): Promise<ZipSourcesResult> {
     const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
     const resolved: SafePath[] = [];
     for (const source of sources) {
@@ -1154,15 +1132,15 @@ export class TaskService {
       this.permissions.require(actor, sourceLevel, safe.root, safe.logicalPath);
       resolved.push(safe);
     }
-    return this.zipSourcesStreamed(task, resolved, target, actor, sourceLevel, options);
+    return this.zipSourcesStreamed(progress, resolved, target, actor, sourceLevel, options);
   }
 
   /** The archive is planned whole before it is written; file data stays streamed from its source. */
-  private async zipSourcesStreamed(task: FileTask, sources: SafePath[], target: SafePath, actor: Actor, sourceLevel: Level, options: ZipOptions): Promise<ZipSourcesResult> {
+  private async zipSourcesStreamed(progress: TaskProgress, sources: SafePath[], target: SafePath, actor: Actor, sourceLevel: Level, options: ZipOptions): Promise<ZipSourcesResult> {
     const operations: PlannedZipSource[] = [];
     const taken = new Set<string>();
     let totalBytes = 0;
-    const found = this.counter(task.id);
+    const found = progress.counter();
     const addEntry = (safe: SafePath, logicalPath: string, name: string, directory: boolean, size: number, mtime: Date, absolutePath?: string) => {
       const entry: ZipEntry = { name, open: async () => Readable.from([]), directory, size, mtime };
       if (!directory) totalBytes += size;
@@ -1216,18 +1194,18 @@ export class TaskService {
       operations.push({ safe, entries });
     }
 
-    await this.updateTotals(task.id, operations.length, totalBytes);
+    progress.totals(operations.length, totalBytes);
     const service = this;
     async function* entries(): AsyncGenerator<ZipEntry> {
       for (const operation of operations) {
-        await service.progress(task.id, operation.safe.logicalPath);
+        progress.show(operation.safe.logicalPath);
         for (const planned of operation.entries) {
           yield {
             ...planned.entry,
             open: async () => {
               // The archive can take a long while to write, and the rule that allowed it may be gone by now.
               service.permissions.require(actor, sourceLevel, planned.safe.root, planned.logicalPath);
-              service.show(task.id, planned.logicalPath);
+              progress.quiet.show(planned.logicalPath);
               let source: Readable;
               if (planned.absolutePath) {
                 const stat = await fsp.lstat(planned.absolutePath);
@@ -1245,14 +1223,14 @@ export class TaskService {
               }
               return Readable.from((async function* () {
                 for await (const chunk of source) {
-                  await service.bumpProcessedBytes(task.id, Buffer.byteLength(chunk));
+                  progress.bytes(Buffer.byteLength(chunk));
                   yield chunk;
                 }
               })());
             }
           };
         }
-        await service.bumpProcessed(task.id);
+        progress.files();
       }
     }
 
@@ -1272,7 +1250,7 @@ export class TaskService {
     return { sources: sources.map((safe) => ({ rootSlug: safe.root.slug, path: safe.logicalPath })) };
   }
 
-  async runExtract(task: FileTask, actor: Actor): Promise<void> {
+  async runExtract(task: FileTask, actor: Actor, progress: TaskProgress): Promise<void> {
     const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
     const destination = JSON.parse(task.destination ?? "{}") as { rootSlug: string; path: string; options?: ExtractOptions };
     const dest = await this.paths.resolveExisting(destination.rootSlug, destination.path);
@@ -1289,7 +1267,7 @@ export class TaskService {
       this.permissions.require(actor, "view", safe.root, safe.logicalPath);
       // Remote archives are staged to disk by storage.localFile; yauzl reads the local archive by ranges.
       // A remote archive is fetched whole before it can be read, and nothing counts on the way.
-      if (isRemote(safe.root)) this.setTotals(task.id, 1, 0, "preparing");
+      if (isRemote(safe.root)) progress.preparing();
       const archivePath = await this.storage.localFile(safe, await this.storage.stat(safe));
       const zip = await openZipArchive(archivePath);
       let stats: { totalFiles: number; totalBytes: number; totalEntries: number; password?: string };
@@ -1306,7 +1284,7 @@ export class TaskService {
       totalBytes += stats.totalBytes;
       archives.push({ path: archivePath, password: stats.password });
     }
-    await this.updateTotals(task.id, Math.max(totalFiles, 1), totalBytes);
+    progress.totals(Math.max(totalFiles, 1), totalBytes);
 
     const storedNames = new StoredNames(LOADED_AT);
     let remainingBytes = maxExtractBytes;
@@ -1319,14 +1297,14 @@ export class TaskService {
           if (entryCount > maxExtractEntries) throw new AppError(413, "Zip contains too many entries", "ZIP_ENTRY_LIMIT");
           // Where it will land in the location, never the name as the archive spells it, which an unsafe entry can bend.
           const landing = safeRelativeZipPath(entry.fileName);
-          await this.progress(task.id, landing ? path.posix.join(dest.logicalPath, ...landing.map(nfc)) : dest.logicalPath);
+          progress.show(landing ? path.posix.join(dest.logicalPath, ...landing.map(nfc)) : dest.logicalPath);
           if (isZipSymlink(entry)) throw new AppError(400, "Symlink zip entries are not allowed", "ZIP_SYMLINK_FORBIDDEN");
           const processedBytes = isRemote(dest.root)
             ? await this.extractEntryRemote(entry, zip, dest, remainingBytes, archive.password)
             : await this.extractEntry(entry, zip, dest, storedNames, remainingBytes, archive.password);
           remainingBytes -= processedBytes;
-          await this.bumpProcessedBytes(task.id, processedBytes);
-          await this.bumpProcessed(task.id);
+          progress.bytes(processedBytes);
+          progress.files();
         }
       } catch (error) {
         throw mapZipArchiveError(error);
@@ -1519,14 +1497,14 @@ export class TaskService {
     return { source, destination };
   }
 
-  async runSync(task: FileTask, actor: Actor): Promise<void> {
+  async runSync(task: FileTask, actor: Actor, progress: TaskProgress): Promise<void> {
     const spec = syncSpecOf(task);
     const { source, destination } = await this.assertSync(actor, spec);
-    await this.progress(task.id, source.logicalPath);
+    progress.show(source.logicalPath);
     const mirror = spec.options.mode === "mirror";
-    const stopped = () => this.isCancelled(task.id);
+    const stopped = () => progress.stopped();
     // rclone names what it carries from the folder the run starts in: the source.
-    const onBytes = transferProgress((bytes) => this.countBytes(task.id, bytes), (carried) => this.show(task.id, path.posix.join(source.logicalPath, carried)));
+    const onBytes = transferProgress((bytes) => progress.quiet.bytes(bytes), (carried) => progress.quiet.show(path.posix.join(source.logicalPath, carried)));
     // A trial run changes nothing; what it would have changed is what it leaves behind. Of a real run only the counts are kept.
     const trial = spec.options.dryRun;
     const report = trial ? new SyncReport() : new SyncReport(0);
@@ -1568,7 +1546,7 @@ export class TaskService {
           (stats) => {
             if (stats.totalBytes > total) {
               total = stats.totalBytes;
-              this.setTotalBytes(task.id, total);
+              progress.totalBytes(total);
             }
             onBytes(stats);
             // The last of these is the whole of the job.
@@ -1593,12 +1571,7 @@ export class TaskService {
       target: { taskId: task.id, jobId: spec.jobId, mode: spec.options.mode, dryRun: spec.options.dryRun },
       result: "success"
     });
-    await this.bumpProcessed(task.id);
-  }
-
-  private setTotalBytes(taskId: string, totalBytes: number): void {
-    this.db.prepare("UPDATE tasks SET total_bytes = ?, updated_at = ? WHERE id = ?").run(totalBytes, now(), taskId);
-    this.events.publish({ type: "task.progress", userId: this.get(taskId).created_by, taskId, patch: { total_bytes: totalBytes } });
+    progress.files();
   }
 
   private async assertTaskPermissions(actor: Actor, input: z.infer<typeof taskInputSchema>): Promise<void> {
@@ -1675,165 +1648,6 @@ export class TaskService {
     this.permissions.require(actor, "edit", root, path.posix.dirname(item.original_path));
   }
 
-  private isCancelled(taskId: string): boolean {
-    return this.get(taskId).status !== "running";
-  }
-
-  /** Checkpoint for running tasks; throttled so it costs one row read every few hundred ms at most. */
-  private assertNotCancelled(taskId: string): void {
-    const ts = Date.now();
-    if (ts - (this.cancelChecks.get(taskId) ?? 0) < cancelCheckIntervalMs) return;
-    this.cancelChecks.set(taskId, ts);
-    if (this.isCancelled(taskId)) throw new TaskCancelledError();
-  }
-
-  private async progress(taskId: string, currentPath: string): Promise<void> {
-    this.assertNotCancelled(taskId);
-    const buffer = this.progressBuffer(taskId);
-    buffer.currentPath = currentPath;
-    buffer.absolute = undefined;
-    this.flushProgress(taskId);
-  }
-
-  /** Names what the task is busy with, without asking whether it goes on. */
-  private show(taskId: string, currentPath: string): void {
-    const buffer = this.progressBuffer(taskId);
-    buffer.currentPath = currentPath;
-    buffer.absolute = undefined;
-    this.flushProgress(taskId);
-  }
-
-  /**
-   * Names a file of a local tree being worked on, given where it is on disk. What the walk calls this for is every
-   * file, so only the disk path is kept; it becomes a path in the location when the progress is written, which is
-   * once in a while.
-   */
-  private showWithin(taskId: string, within: SafePath, absolute: string): void {
-    const buffer = this.progressBuffer(taskId);
-    buffer.within = within;
-    buffer.absolute = absolute;
-    this.flushProgress(taskId);
-  }
-
-  private async bumpProcessed(taskId: string, files = 1): Promise<void> {
-    this.assertNotCancelled(taskId);
-    const buffer = this.progressBuffer(taskId);
-    buffer.processedFiles += Math.max(files, 0);
-    this.flushProgress(taskId);
-  }
-
-  /** Adds to the files done without asking whether the task goes on, as `countBytes` does for bytes. */
-  private countFiles(taskId: string, files: number): void {
-    if (files <= 0) return;
-    const buffer = this.progressBuffer(taskId);
-    buffer.processedFiles += files;
-    this.flushProgress(taskId);
-  }
-
-  private bumpProcessedBytes(taskId: string, bytes: number): void {
-    if (bytes <= 0) return;
-    this.assertNotCancelled(taskId);
-    this.countBytes(taskId, bytes);
-  }
-
-  /** Adds to the bytes done without asking whether the task goes on: for work that is stopped some other way. */
-  private countBytes(taskId: string, bytes: number): void {
-    if (bytes <= 0) return;
-    const buffer = this.progressBuffer(taskId);
-    buffer.processedBytes += bytes;
-    this.flushProgress(taskId);
-  }
-
-  private setPace(taskId: string, fps: number, height: number | null): void {
-    this.progressBuffer(taskId).pace = { fps, height };
-    this.flushProgress(taskId);
-  }
-
-  /**
-   * Reports on a task that is still adding up what it has to do, which on a hard disk with many files is minutes
-   * of its time: what it has found so far stands as its totals, told a few times a second, and it stops here when
-   * asked to. `updateTotals` ends the count with what there is in all.
-   */
-  private counter(taskId: string): Found {
-    let files = 0;
-    let bytes = 0;
-    let toldAt = 0;
-    return (moreFiles, moreBytes) => {
-      files += moreFiles;
-      bytes += moreBytes;
-      if (Date.now() - toldAt < progressFlushIntervalMs) return;
-      toldAt = Date.now();
-      this.assertNotCancelled(taskId);
-      this.setTotals(taskId, files, bytes, "counting");
-    };
-  }
-
-  private async updateTotals(taskId: string, totalFiles: number, totalBytes: number): Promise<void> {
-    this.flushProgress(taskId, true);
-    this.setTotals(taskId, Math.max(totalFiles, 1), Math.max(totalBytes, 0), null);
-  }
-
-  private setTotals(taskId: string, totalFiles: number, totalBytes: number, phase: "counting" | "preparing" | null): void {
-    this.db
-      .prepare(`UPDATE tasks SET total_files = ?, total_bytes = ?, phase = ?, updated_at = ? WHERE id = ? AND status IN (${heldStatuses})`)
-      .run(totalFiles, totalBytes, phase, now(), taskId);
-    this.events.publish({ type: "task.progress", userId: this.get(taskId).created_by, taskId, patch: { total_files: totalFiles, total_bytes: totalBytes, phase } });
-  }
-
-  private progressBuffer(taskId: string): ProgressBuffer {
-    const existing = this.progressBuffers.get(taskId);
-    if (existing) return existing;
-    const buffer = { processedFiles: 0, processedBytes: 0, lastFlushAt: 0 };
-    this.progressBuffers.set(taskId, buffer);
-    return buffer;
-  }
-
-  private flushProgress(taskId: string, force = false): void {
-    const buffer = this.progressBuffers.get(taskId);
-    if (!buffer) return;
-    const ts = Date.now();
-    const shouldFlush =
-      force ||
-      buffer.lastFlushAt === 0 ||
-      ts - buffer.lastFlushAt >= progressFlushIntervalMs ||
-      buffer.processedBytes >= progressFlushBytes;
-    if (!shouldFlush) return;
-    if (buffer.absolute !== undefined && buffer.within) {
-      const logical = logicalWithin(buffer.within, buffer.absolute);
-      if (logical) buffer.currentPath = logical;
-      buffer.absolute = undefined;
-    }
-    if (!buffer.currentPath && buffer.processedFiles === 0 && buffer.processedBytes === 0 && !buffer.pace) return;
-
-    this.db
-      .prepare(
-        `UPDATE tasks
-        SET current_path = COALESCE(?, current_path),
-            processed_files = processed_files + ?,
-            processed_bytes = processed_bytes + ?,
-            pace_fps = COALESCE(?, pace_fps),
-            pace_height = CASE WHEN ? IS NULL THEN pace_height ELSE ? END,
-            updated_at = ?
-        WHERE id = ? AND status IN (${heldStatuses})`
-      )
-      .run(buffer.currentPath ?? null, buffer.processedFiles, buffer.processedBytes, buffer.pace?.fps ?? null, buffer.pace?.fps ?? null, buffer.pace?.height ?? null, now(), taskId);
-
-    const task = this.get(taskId);
-    const patch: Partial<FileTask> = {
-      processed_files: task.processed_files,
-      processed_bytes: task.processed_bytes
-    };
-    if (buffer.currentPath) patch.current_path = task.current_path;
-    this.events.publish({ type: "task.progress", userId: task.created_by, taskId, patch });
-
-    buffer.currentPath = undefined;
-    buffer.processedFiles = 0;
-    buffer.processedBytes = 0;
-    buffer.pace = undefined;
-    buffer.lastFlushAt = ts;
-    if (force) this.progressBuffers.delete(taskId);
-  }
-
   private requireTaskAccess(actor: Actor, task: FileTask): void {
     if (actor.role === "ADMIN" || task.created_by === actor.id) return;
     this.audit.write({
@@ -1885,25 +1699,6 @@ export class TaskService {
 
 /** Where a source of a copy or move ends up: `occupant` is what has its name there, when that makes way or takes it in. */
 type Landing = { mode: "new" | "skip" | "keep" | "replace" | "merge"; name: string; directory: boolean; clash?: Clash; occupant?: FolderEntry };
-
-type ProgressBuffer = {
-  processedFiles: number;
-  processedBytes: number;
-  currentPath?: string;
-  /** A file named by where it is on disk, within `within`; turned into `currentPath` as the buffer is written. */
-  absolute?: string;
-  within?: SafePath;
-  pace?: Pace;
-  lastFlushAt: number;
-};
-
-/** Where a path on disk under `within` is in its location, or null for one that is not under it. Never a host path. */
-function logicalWithin(within: SafePath, absolute: string): string | null {
-  const relative = path.relative(within.absolutePath, absolute);
-  if (relative === "") return within.logicalPath;
-  if (relative.startsWith("..") || path.isAbsolute(relative)) return null;
-  return path.posix.join(within.logicalPath, ...relative.split(path.sep).map(nfc));
-}
 
 function syncSpecOf(task: FileTask): SyncSpec {
   const spec = (JSON.parse(task.destination ?? "{}") as { sync?: SyncSpec }).sync;
