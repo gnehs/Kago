@@ -54,6 +54,16 @@ export class StorageService {
     return isRemote(safe.root) ? path.posix.basename(safe.logicalPath) : path.basename(safe.absolutePath);
   }
 
+  /**
+   * What an archive calls the file or folder at its top. The top of a location goes by the location's name, as the
+   * interface shows it and since a remote's has none of its own; that name is free text, so it is made one safe name.
+   */
+  archiveName(safe: SafePath): string {
+    if (safe.logicalPath !== "/") return nfc(this.name(safe));
+    const name = nfc(safe.root.name).replace(/[/\\\0]/g, "_");
+    return isSafeLogicalSegment(name) ? name : "_";
+  }
+
   source(safe: SafePath, stat: { size: number; mtimeMs: number }): FileSource {
     if (!isRemote(safe.root)) return localSource(safe.absolutePath, stat);
     return { size: stat.size, mtimeMs: stat.mtimeMs, open: (range) => this.remote.open(safe.root, safe.logicalPath, range) };

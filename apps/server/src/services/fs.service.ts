@@ -478,7 +478,7 @@ export class FsService {
     });
 
     const storage = this.storage;
-    const names = topLevelNames(sources.map((safe) => nfc(storage.name(safe))));
+    const names = topLevelNames(sources.map((safe) => storage.archiveName(safe)));
     async function* entries(): AsyncGenerator<ZipEntry> {
       for (const [index, safe] of sources.entries()) yield* storage.zipEntries(safe, names[index]!);
     }

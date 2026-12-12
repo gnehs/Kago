@@ -173,6 +173,30 @@ test("a file swapped for a symlink after it was looked at is not followed out of
   }
 });
 
+test("the top of a location is archived under the location's name, made one safe name", async () => {
+  const fixture = await createFixture("kago-zip-top.");
+  await writeFile(path.join(fixture.dataDir, "photos", "public", "a.txt"), "a");
+  const { app, admin } = await startServer(fixture);
+  const root = (await admin.get("/api/roots")).json.find((item) => item.slug === "photos");
+  const zipOf = async (name) => {
+    assert.equal((await admin.patch(`/api/roots/${root.id}`, { name })).statusCode, 200);
+    const archive = await admin.get("/api/fs/download-zip?rootSlug=photos&path=/", { accept: "*/*" });
+    assert.equal(archive.statusCode, 200);
+    return { disposition: archive.headers["content-disposition"], names: new AdmZip(archive.raw).getEntries().map((entry) => entry.entryName).sort() };
+  };
+
+  try {
+    const named = await zipOf("相簿");
+    assert.match(named.disposition, new RegExp(`filename\\*=UTF-8''${encodeURIComponent("相簿")}\\.zip$`));
+    assert.deepEqual(named.names, ["相簿/", "相簿/public/", "相簿/public/a.txt"]);
+    assert.deepEqual((await zipOf("../up")).names, [".._up/", ".._up/public/", ".._up/public/a.txt"]);
+    assert.deepEqual((await zipOf("..")).names, ["_/", "_/public/", "_/public/a.txt"]);
+  } finally {
+    await app.close();
+    await rm(fixture.baseDir, { recursive: true, force: true });
+  }
+});
+
 test("an archive lists its entries without being extracted, and a file that is not one says so", async () => {
   const fixture = await createFixture("kago-zip-list.");
   const publicDir = path.join(fixture.dataDir, "photos", "public");

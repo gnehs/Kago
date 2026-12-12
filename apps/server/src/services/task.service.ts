@@ -911,7 +911,7 @@ export class TaskService {
     const planned: Array<{ safe: SafePath; entries: SourcedZipEntry[] }> = [];
     let totalBytes = 0;
     const found = progress.counter();
-    const names = topLevelNames(sources.map((safe) => nfc(this.storage.name(safe))));
+    const names = topLevelNames(sources.map((safe) => this.storage.archiveName(safe)));
     for (const [index, safe] of sources.entries()) {
       const entries: SourcedZipEntry[] = [];
       for await (const entry of this.storage.zipEntries(safe, names[index]!)) {

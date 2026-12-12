@@ -434,7 +434,7 @@ export class ShareService {
     if (!(await this.storage.stat(target)).isDirectory()) throw new AppError(400, "Path is not a folder", "NOT_FOLDER");
     const release = this.takeZipSlot(share.id);
     try {
-      const name = nameOf(target);
+      const name = this.storage.archiveName(target);
       const entries: ZipEntry[] = [];
       let bytes = 0;
       for await (const entry of this.storage.zipEntries(target, name, true)) {

@@ -380,6 +380,14 @@ test("a remote location behaves like a local one", { skip: remote ? false : "KAG
     assert.equal((await api.get(`/api/fs/preview?${q("/unpacked/nested/two.txt")}`)).text, "two two");
     const streamed = new AdmZip((await api.get(`/api/fs/download-zip?rootSlug=${slug}&path=${encodeURIComponent("/unpacked")}`)).bytes);
     assert.deepEqual(streamed.getEntries().map((entry) => entry.entryName).sort(), ["unpacked/", "unpacked/nested/", "unpacked/nested/two.txt", "unpacked/one.txt"]);
+    // The top of the location has no name on the remote, so an archive of it goes by the location's.
+    const top = await api.get(`/api/fs/download-zip?rootSlug=${slug}&path=/`);
+    assert.equal(top.headers.get("content-disposition"), `attachment; filename="NAS.zip"; filename*=UTF-8''NAS.zip`);
+    const topNames = new AdmZip(top.bytes).getEntries().map((entry) => entry.entryName);
+    assert.ok(topNames.includes("NAS/unpacked/one.txt") && topNames.every((name) => name.startsWith("NAS/")), `the download is under the location's name: ${topNames}`);
+    assert.equal((await task({ type: "compress", sources: [{ rootSlug: slug, path: "/" }], destination: { rootSlug: "local", path: "/top.zip" } })).status, "done");
+    const compressed = new AdmZip(await readFile(path.join(dataDir, "local", "top.zip"))).getEntries().map((entry) => entry.entryName);
+    assert.deepEqual(compressed.sort(), [...topNames].sort(), "the archive written is the one downloaded");
 
     // Share links reach into a remote location like any other.
     const share = await api.post("/api/shares", { rootSlug: slug, path: "/docs/renamed.txt", mode: "download" });
