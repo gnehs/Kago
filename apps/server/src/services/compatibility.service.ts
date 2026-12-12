@@ -257,8 +257,9 @@ type CompatibilityServiceOptions = {
   runner?: CompatibilityRunner;
   /** Test seam for a temporary parent directory; production uses the operating system temporary directory. */
   tempRoot?: string;
-  /** Test seam for platform and render-node discovery. */
+  /** Test seam for the platform. VideoToolbox runs only on macOS, and render nodes are looked for only on Linux. */
   platform?: NodeJS.Platform;
+  /** Test seam for the render nodes in /dev/dri. */
   renderNodes?: () => Promise<string[]>;
   /** Test seam for CUDA-visible FFmpeg device ordinals. */
   nvidiaDeviceIndices?: () => Promise<number[]>;
@@ -272,9 +273,9 @@ export class CompatibilityService {
   private readonly runner: CompatibilityRunner;
   private readonly tempRoot: string;
   private readonly platform: NodeJS.Platform;
-  private readonly renderNodesOverride: (() => Promise<string[]>) | undefined;
+  private readonly renderNodes: () => Promise<string[]>;
   private readonly nvidiaDeviceIndicesOverride: (() => Promise<number[]>) | undefined;
-  private readonly configuredVaapiDeviceOverride: string | undefined;
+  private readonly configuredVaapiDevice: string | null;
   private inFlight: Promise<CompatibilityReport> | null = null;
   private cached: { expiresAt: number; report: CompatibilityReport } | null = null;
 
@@ -283,9 +284,9 @@ export class CompatibilityService {
     this.runner = options.runner ?? runCommand;
     this.tempRoot = options.tempRoot ?? os.tmpdir();
     this.platform = options.platform ?? process.platform;
-    this.renderNodesOverride = options.renderNodes;
+    this.renderNodes = options.renderNodes ?? (this.platform === "linux" ? () => readRenderNodes(/^renderD\d+$/) : async () => []);
     this.nvidiaDeviceIndicesOverride = options.nvidiaDeviceIndices;
-    this.configuredVaapiDeviceOverride = options.configuredVaapiDevice;
+    this.configuredVaapiDevice = options.configuredVaapiDevice ?? process.env.TRANSCODE_VAAPI_DEVICE ?? null;
   }
 
   check(): Promise<CompatibilityReport> {
@@ -415,25 +416,15 @@ export class CompatibilityService {
   }
 
   private async getRenderNodes(): Promise<VaapiDiscovery> {
-    const configuredRaw = this.configuredVaapiDeviceOverride ?? process.env.TRANSCODE_VAAPI_DEVICE ?? null;
-    const configured = configuredRaw ? await this.canonicalDevicePath(configuredRaw) : null;
+    const configured = this.configuredVaapiDevice ? await this.canonicalDevicePath(this.configuredVaapiDevice) : null;
     let paths: string[] = [];
-    let state: VaapiDiscovery["state"] = "empty";
-    if (this.renderNodesOverride) {
-      try {
-        paths = await this.renderNodesOverride();
-        state = "ready";
-      } catch {
-        state = "unknown";
-      }
-    } else if (this.platform === "linux") {
-      try {
-        paths = await readRenderNodes(/^renderD\d+$/);
-        state = "ready";
-      } catch (error) {
-        const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
-        state = code === "ENOENT" ? "empty" : "unknown";
-      }
+    let state: VaapiDiscovery["state"] = "ready";
+    try {
+      paths = await this.renderNodes();
+    } catch (error) {
+      // No /dev/dri at all is a machine without a GPU; anything else leaves it unknown.
+      const code = error && typeof error === "object" && "code" in error ? error.code : undefined;
+      state = code === "ENOENT" ? "empty" : "unknown";
     }
     const canonicalPaths = await Promise.all(paths.map((devicePath) => this.canonicalDevicePath(devicePath)));
     if (configured && !canonicalPaths.includes(configured)) canonicalPaths.push(configured);
@@ -580,11 +571,7 @@ export class CompatibilityService {
     hardware: HardwareExecution | null
   ): Promise<CompatibilityCheck> {
     const decoder = hardware ? codec.hardwareDecoder[hardware.backend.id] : codec.softwareDecoder;
-    if (hardware && hardware.backend.id === "nvenc") {
-      if (!hasListedName(decoderListing, decoder)) return makeCheck(check, "unsupported", "compatibility.decoderUnavailable", null);
-    } else if (!hasListedName(decoderListing, decoder)) {
-      return makeCheck(check, "unsupported", "compatibility.decoderUnavailable", null);
-    }
+    if (!hasListedName(decoderListing, decoder)) return makeCheck(check, "unsupported", "compatibility.decoderUnavailable", null);
 
     const started = Date.now();
     try {
