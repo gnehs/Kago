@@ -6,7 +6,7 @@ import test from "node:test";
 import { openDb } from "../src/db/db.ts";
 import { jobIdOf } from "../src/services/job-run.ts";
 import { nextToStart, taskChanges, taskKinds, taskLanes } from "../src/services/task-kinds.ts";
-import { TaskService } from "../src/services/task.service.ts";
+import { TaskQueue } from "../src/services/task-queue.ts";
 
 const lanes = {
   copy: "files",
@@ -111,7 +111,7 @@ async function fixture(t) {
     db.close();
     await rm(appDataDir, { recursive: true, force: true });
   });
-  return { db, appDataDir };
+  return { db };
 }
 
 test("every task type has a kind", () => {
@@ -129,8 +129,8 @@ for (const [name, example] of Object.entries(finished)) {
 }
 
 test("each type waits in the lane it did", async (t) => {
-  const { db, appDataDir } = await fixture(t);
-  const tasks = new TaskService(db, null, null, { write() {} }, { publish() {} }, appDataDir, null, null);
+  const { db } = await fixture(t);
+  const tasks = new TaskQueue(db, { write() {} }, { publish() {} });
   for (const [type, lane] of Object.entries(lanes)) {
     db.prepare("INSERT INTO tasks (id, type, status, created_by, sources_json, created_at, updated_at) VALUES (?, ?, 'queued', 'user_admin', '[]', 1, 1)").run(`task_${type}`, type);
     for (const other of taskLanes.filter((name) => name !== lane)) assert.equal(tasks.claimNext(other), null, `the ${other} worker leaves a ${type}`);

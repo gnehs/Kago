@@ -21,6 +21,7 @@ import type { ShareService } from "../services/share.service.js";
 import type { ShelfService } from "../services/shelf.service.js";
 import type { StorageService } from "../services/storage.service.js";
 import type { SyncService } from "../services/sync.service.js";
+import type { TaskQueue } from "../services/task-queue.js";
 import type { TaskService } from "../services/task.service.js";
 import type { TrashService } from "../services/trash.service.js";
 import type { WorkspaceService } from "../services/workspace.service.js";
@@ -38,6 +39,7 @@ export type Services = {
   preferences: PreferenceService;
   tasks: TaskService;
   trash: TrashService;
+  queue: TaskQueue;
   shelves: ShelfService;
   shares: ShareService;
   groups: GroupService;

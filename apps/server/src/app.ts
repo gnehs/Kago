@@ -100,7 +100,7 @@ export async function buildApp(env: Env) {
   const apps = new ExternalAppService(db, env.appDataDir, iconLibrary, events, audit, secrets);
   const plugins = new PluginService([resolveBundledPlugins(), path.join(env.appDataDir, "plugins")]);
   // One worker to a line of tasks, so a long copy holds up no deletion, and a long conversion neither.
-  const workers = taskLanes.map((lane) => new WorkerManager(tasks, env, events, lane));
+  const workers = taskLanes.map((lane) => new WorkerManager(tasks.queue, env, events, lane));
 
   await app.register(cookie, { secret: env.sessionSecret });
   await app.register(multipart, {
@@ -178,7 +178,7 @@ export async function buildApp(env: Env) {
     }
   }
   await remotes.start();
-  const services: Services = { auth, audit, roots, paths, permissions, fsService, workspace, preferences, tasks, trash: tasks.trash, shelves, shares, groups, oidc, media, compatibility, images, apps, iconLibrary, frameProbe: new FrameProbe(), events, db, storage, remotes, sync, convertJobs, plugins, env };
+  const services: Services = { auth, audit, roots, paths, permissions, fsService, workspace, preferences, tasks, trash: tasks.trash, queue: tasks.queue, shelves, shares, groups, oidc, media, compatibility, images, apps, iconLibrary, frameProbe: new FrameProbe(), events, db, storage, remotes, sync, convertJobs, plugins, env };
   for (const register of [registerAuth, registerAdmin, registerRoots, registerJobs, registerPrefs, registerApps, registerFs, registerMedia, registerTasks, registerShares]) register(app, services);
 
   app.get("/ws", {

@@ -6,12 +6,11 @@ import { pipeline } from "node:stream/promises";
 import yauzl from "yauzl";
 import { z } from "zod";
 import type { Db } from "../db/db.js";
-import { row, rows } from "../db/db.js";
 import { ConvertStopped } from "../lib/convert.js";
 import { AppError, errnoIs, fileSystemRefusal } from "../lib/errors.js";
 import { fileRefSchema } from "../lib/file-ref.js";
 import { isSafeLogicalSegment, nfc, safeRelativeZipPath } from "../lib/filename.js";
-import { id, now } from "../lib/ids.js";
+import { id } from "../lib/ids.js";
 import { logger } from "../lib/logger.js";
 import { bytesToCarry, collectPathStats, copyTree, countEntries, freeName, limiter, mergeTree, movePath, nearestFolder, recoverRemoteReplaced, recoverReplaced, removeTree, replacePath, StoredNames, swapIn, swapInRemote, treeConcurrency, assertTargetOutsideSource, type Clash, type FileHooks, type FolderEntry, type PathStats } from "../lib/tree-ops.js";
 import { isZipDirectory, isZipSymlink, openZipArchive, zipEntryName } from "../lib/zip-archive.js";
@@ -23,7 +22,7 @@ import { classifyRclone, failureOf, RunFailure, trimDetail } from "../lib/failur
 import { runRclone } from "../storage/rclone-daemon.js";
 import { isReservedName, REPLACE_PARTIAL, TRASH_FOLDER } from "../lib/system-files.js";
 import { isRemote, joinFs, transferProgress } from "../storage/remote-storage.js";
-import type { TaskPace as Pace, TaskType, TransferConflict } from "@kago/contract";
+import type { TransferConflict } from "@kago/contract";
 import type { EventPublisher } from "../ws/events.js";
 import { ArchivePasswordService } from "./archive-password.service.js";
 import type { AuditService } from "./audit.service.js";
@@ -33,21 +32,18 @@ import type { Level, PermissionService } from "./permission.service.js";
 import type { PreferenceService } from "./preference.service.js";
 import type { StorageService } from "./storage.service.js";
 import { SyncReport } from "./sync-report.js";
-import { laneTypes, nextToStart, taskChanges, taskKinds, type TaskLane } from "./task-kinds.js";
+import { taskChanges, taskKinds } from "./task-kinds.js";
 import { TaskCancelledError, TaskProgress } from "./task-progress.js";
+import { TaskQueue } from "./task-queue.js";
 import { TrashService, type RestorableTrashItem } from "./trash.service.js";
-import { allowsTransition, taskTransitions, transitionTask, type Transition, type TaskTransition } from "./task-status.js";
-import { finishedTaskStatuses, sqlStatuses, type Actor, type FileTask, type Root } from "./types.js";
-import { jobBusy, jobIdOf } from "./job-run.js";
+import type { Actor, FileTask, Root } from "./types.js";
 
 const maxExtractEntries = 10_000;
 const maxExtractBytes = 1024 * 1024 * 1024 * 2;
 /** How many files rclone carries at a time. */
 const transferConcurrency = 8;
-const finishedStatuses = sqlStatuses(finishedTaskStatuses);
 /** A replacement begun before this was loaded belongs to a run that stopped; see `recoverReplaced`. */
 const LOADED_AT = Date.now();
-const finishedTaskMaxAgeSeconds = 7 * 24 * 60 * 60;
 
 /**
  * What a `copy` or `move` does with a source whose name the destination already has. `keep` puts it beside the one
@@ -119,6 +115,7 @@ export class TaskService {
   readonly archivePasswords: ArchivePasswordService;
   readonly convert: ConvertService;
   readonly trash: TrashService;
+  readonly queue: TaskQueue;
 
   constructor(
     private readonly db: Db,
@@ -130,6 +127,7 @@ export class TaskService {
     private readonly storage: StorageService,
     private readonly preferences: PreferenceService
   ) {
+    this.queue = new TaskQueue(db, audit, events);
     this.archivePasswords = new ArchivePasswordService(db, () => this.secrets());
     this.trash = new TrashService(db, paths, permissions, audit, storage, appDataDir, events);
     this.convert = new ConvertService(db, paths, permissions, audit, storage, appDataDir, (actor, safe, taskId) => this.trashNow(actor, safe, taskId));
@@ -154,9 +152,8 @@ export class TaskService {
 
     await this.assertTaskPermissions(actor, input);
 
-    const task = this.insertQueued(actor, input.type, sources, destination, {});
+    const task = this.queue.add(actor, input.type, sources, destination, {});
     this.audit.write({ actorType: "user", actorId: actor.id, action: "create_task", target: withoutPassword(input), result: "success" });
-    this.events.publish({ type: "task.created", userId: task.created_by, task });
     return task;
   }
 
@@ -168,9 +165,8 @@ export class TaskService {
   /** Queues one run of a sync. Syncs are not asked for like other tasks: a saved job is their only way in. */
   async createSync(actor: Actor, spec: SyncSpec, scheduled = false): Promise<FileTask> {
     await this.assertSync(actor, spec);
-    const task = this.insertQueued(actor, "sync", [{ rootSlug: spec.source.rootSlug, path: spec.source.path }], JSON.stringify({ sync: spec }), { scheduled });
+    const task = this.queue.add(actor, "sync", [{ rootSlug: spec.source.rootSlug, path: spec.source.path }], JSON.stringify({ sync: spec }), { scheduled });
     this.audit.write({ actorType: "user", actorId: actor.id, action: "create_task", target: { type: "sync", jobId: spec.jobId, scheduled }, result: "success" });
-    this.events.publish({ type: "task.created", userId: task.created_by, task });
     return task;
   }
 
@@ -178,7 +174,7 @@ export class TaskService {
   async createConvert(actor: Actor, input: ConvertInput, job?: ConvertJobRun, scheduled = false): Promise<FileTask> {
     if (job) await this.convert.assertJob(actor, { input: job.input, destination: input.destination, options: job.options });
     else await this.convert.assertConvert(actor, input);
-    const task = this.queue(actor, "convert", input.sources, JSON.stringify({ ...input.destination, convert: input.spec, ...(job ? { job } : {}) }), scheduled);
+    const task = this.queue.add(actor, "convert", input.sources, JSON.stringify({ ...input.destination, convert: input.spec, ...(job ? { job } : {}) }), scheduled ? { scheduled } : {});
     this.audit.write({ actorType: "user", actorId: actor.id, action: "create_task", target: { type: "convert", format: input.spec.format, count: input.sources.length, jobId: job?.id, scheduled }, result: "success" });
     return task;
   }
@@ -186,40 +182,8 @@ export class TaskService {
   /** Queues the packing of a video's tracks into a Matroska file beside it. */
   async createRemux(actor: Actor, input: RemuxInputSpec): Promise<FileTask> {
     await this.convert.assertRemux(actor, input);
-    const task = this.queue(actor, "remux", [input.source], JSON.stringify({ rootSlug: input.source.rootSlug, path: path.posix.dirname(input.source.path), remux: input }));
+    const task = this.queue.add(actor, "remux", [input.source], JSON.stringify({ rootSlug: input.source.rootSlug, path: path.posix.dirname(input.source.path), remux: input }), {});
     this.audit.write({ actorType: "user", actorId: actor.id, action: "create_task", target: { type: "remux", source: input.source, name: input.name }, result: "success" });
-    return task;
-  }
-
-  private queue(actor: Actor, type: TaskType, sources: Array<{ rootSlug: string; path: string }>, destination: string, scheduled = false): FileTask {
-    const task = this.insertQueued(actor, type, sources, destination, scheduled ? { scheduled } : {});
-    this.events.publish({ type: "task.created", userId: task.created_by, task });
-    return task;
-  }
-
-  /** Inserts a fresh queued task. `auth` is what goes into its auth snapshot beside the actor. */
-  private insertQueued(actor: Actor, type: TaskType, sources: Array<{ rootSlug: string; path: string }>, destination: string | null, auth: Record<string, unknown>): FileTask {
-    const ts = now();
-    const task: FileTask = {
-      id: id("task"),
-      type,
-      status: "queued",
-      created_by: actor.id,
-      sources_json: JSON.stringify(sources),
-      destination,
-      total_files: Math.max(sources.length, 1),
-      processed_files: 0,
-      total_bytes: 0,
-      processed_bytes: 0,
-      current_path: null,
-      error_message: null,
-      auth_snapshot_json: JSON.stringify({ actorId: actor.id, role: actor.role, ...auth }),
-      created_at: ts,
-      updated_at: ts,
-      started_at: null,
-      finished_at: null
-    };
-    this.insertTask(task);
     return task;
   }
 
@@ -229,84 +193,6 @@ export class TaskService {
     if (task.type === "remux") return this.convert.assertRemux(actor, remuxInputSchema.parse(remux));
     if (job) await this.convert.assertJob(actor, { input: job.input, destination, options: convertJobOptionsSchema.parse(job.options) });
     else await this.convert.assertConvert(actor, convertInputSchema.parse({ sources: JSON.parse(task.sources_json), destination, spec }));
-  }
-
-  private insertTask(task: FileTask): void {
-    try {
-      this.db
-        .prepare(
-          `INSERT INTO tasks
-          (id, type, status, created_by, sources_json, destination, total_files, processed_files, total_bytes,
-           processed_bytes, current_path, error_message, auth_snapshot_json, created_at, updated_at, started_at, finished_at, job_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .run(
-          task.id,
-          task.type,
-          task.status,
-          task.created_by,
-          task.sources_json,
-          task.destination,
-          task.total_files,
-          task.processed_files,
-          task.total_bytes,
-          task.processed_bytes,
-          task.current_path,
-          task.error_message,
-          task.auth_snapshot_json,
-          task.created_at,
-          task.updated_at,
-          task.started_at,
-          task.finished_at,
-          jobIdOf(task)
-        );
-    } catch (error) {
-      if (error instanceof Error && error.message.includes("UNIQUE constraint failed: tasks.job_id")) throw jobBusy();
-      throw error;
-    }
-  }
-
-  list(actor: Actor): Array<FileTask & { pace?: Pace }> {
-    type TaskRow = FileTask & { pace_fps: number | null; pace_height: number | null; job_id: string | null };
-    const tasks =
-      actor.role === "ADMIN"
-        ? rows<TaskRow>(this.db.prepare("SELECT * FROM tasks WHERE cleared = 0 ORDER BY created_at DESC LIMIT 200").all())
-        : rows<TaskRow>(this.db.prepare("SELECT * FROM tasks WHERE cleared = 0 AND created_by = ? ORDER BY created_at DESC LIMIT 200").all(actor.id));
-    return tasks.map(({ pace_fps, pace_height, job_id, ...task }) =>
-      task.status === "running" && pace_fps !== null ? { ...task, pace: { fps: pace_fps, height: pace_height } } : task
-    );
-  }
-
-  /** Forgets the finished tasks the actor can see. */
-  async clearFinished(actor: Actor): Promise<{ cleared: number }> {
-    const cleared = await this.forgetFinished(now(), actor.role === "ADMIN" ? undefined : actor.id);
-    this.audit.write({ actorType: "user", actorId: actor.id, action: "tasks_clear", target: { count: cleared }, result: "success" });
-    return { cleared };
-  }
-
-  /** Finished tasks are only history; forget the ones that ended more than a week ago. */
-  pruneFinished(): Promise<number> {
-    return this.forgetFinished(now() - finishedTaskMaxAgeSeconds);
-  }
-
-  private async forgetFinished(endedBy: number, createdBy?: string): Promise<number> {
-    const finished = `status IN (${finishedStatuses}) AND COALESCE(finished_at, updated_at) <= ?`;
-    // A sync or auto-convert job reads the outcome of its last run from that task, so that one stays, only out of the list.
-    const kept = "(id IN (SELECT last_task_id FROM sync_jobs WHERE last_task_id IS NOT NULL) OR id IN (SELECT last_task_id FROM convert_jobs WHERE last_task_id IS NOT NULL))";
-    const tasks = rows<{ id: string; type: string; cleared: number; kept: number }>(
-      createdBy
-        ? this.db.prepare(`SELECT id, type, cleared, ${kept} AS kept FROM tasks WHERE ${finished} AND created_by = ?`).all(endedBy, createdBy)
-        : this.db.prepare(`SELECT id, type, cleared, ${kept} AS kept FROM tasks WHERE ${finished}`).all(endedBy)
-    );
-    for (const task of tasks) {
-      if (task.kept) {
-        this.db.prepare("UPDATE tasks SET cleared = 1 WHERE id = ?").run(task.id);
-        continue;
-      }
-      this.db.prepare("DELETE FROM tasks WHERE id = ?").run(task.id);
-    }
-    // One cleared earlier was already out of the list, whether or not its job has moved on since.
-    return tasks.filter((task) => !task.cleared).length;
   }
 
   /**
@@ -352,79 +238,12 @@ export class TaskService {
     });
   }
 
-  get(taskId: string): FileTask {
-    const found = row<FileTask & { job_id: string | null }>(this.db.prepare("SELECT * FROM tasks WHERE id = ?").get(taskId));
-    if (!found) throw new AppError(404, "Task not found", "TASK_NOT_FOUND");
-    // The job is named in the destination too; the column is only there to hold a job to one active run.
-    const { job_id, ...task } = found;
-    return task;
-  }
-
-  getForActor(actor: Actor, taskId: string): FileTask {
-    const task = this.get(taskId);
-    this.requireTaskAccess(actor, task);
-    return task;
-  }
-
-  /**
-   * Moves a task along `taskTransitions` and tells whoever can see it. False, with the row untouched, when the task's
-   * status does not allow the move.
-   */
-  transition<N extends TaskTransition>(taskId: string, name: N, ...[error]: N extends "fail" ? [error: string] : []): boolean {
-    if (!transitionTask(this.db, taskId, name, error)) return false;
-    const { tell }: Transition = taskTransitions[name];
-    if (!tell) return true;
-    const task = this.get(taskId);
-    if (tell === "task.done") this.events.publish({ type: "task.done", userId: task.created_by, taskId });
-    else if (tell === "task.failed") this.events.publish({ type: "task.failed", userId: task.created_by, taskId, error: error! });
-    else this.events.publish({ type: "task.progress", userId: task.created_by, taskId, patch: Object.fromEntries(tell.map((field) => [field, task[field]])) });
-    return true;
-  }
-
-  cancel(actor: Actor, taskId: string): FileTask {
-    const task = this.get(taskId);
-    this.requireTaskAccess(actor, task);
-    if (task.status === "cancelled" || task.status === "cancelling") return task;
-    if (!allowsTransition(task.status, "cancel") && !allowsTransition(task.status, "stop")) {
-      throw new AppError(409, "Only queued, paused, or running tasks can be cancelled", "TASK_CANCEL_NOT_ALLOWED");
-    }
-    // In this order, a task that starts running in between is still stopped.
-    if (!this.transition(taskId, "cancel")) this.transition(taskId, "stop");
-    this.audit.write({ actorType: "user", actorId: actor.id, action: "task_cancel", target: { taskId }, result: "success" });
-    return this.get(taskId);
-  }
-
-  pause(actor: Actor, taskId: string): FileTask {
-    const task = this.get(taskId);
-    this.requireTaskAccess(actor, task);
-    if (task.status === "paused") return task;
-    if (!allowsTransition(task.status, "pause")) {
-      throw new AppError(409, "Only queued tasks can be paused", "TASK_PAUSE_NOT_ALLOWED");
-    }
-    if (!this.transition(taskId, "pause") && this.get(taskId).status !== "paused") throw new AppError(409, "Task can no longer be paused", "TASK_PAUSE_NOT_ALLOWED");
-    this.audit.write({ actorType: "user", actorId: actor.id, action: "task_pause", target: { taskId }, result: "success" });
-    return this.get(taskId);
-  }
-
-  resume(actor: Actor, taskId: string): FileTask {
-    const task = this.get(taskId);
-    this.requireTaskAccess(actor, task);
-    if (task.status === "queued") return task;
-    if (!allowsTransition(task.status, "resume")) {
-      throw new AppError(409, "Only paused tasks can be resumed", "TASK_RESUME_NOT_ALLOWED");
-    }
-    if (!this.transition(taskId, "resume") && this.get(taskId).status !== "queued") throw new AppError(409, "Task can no longer be resumed", "TASK_RESUME_NOT_ALLOWED");
-    this.audit.write({ actorType: "user", actorId: actor.id, action: "task_resume", target: { taskId }, result: "success" });
-    return this.get(taskId);
-  }
-
   /**
    * Queues the task again as it was. A run of a saved job is run again through its job instead, which keeps its runs:
    * `jobs` are the services that may own it, asked in turn.
    */
   async retry(actor: Actor, taskId: string, jobs: JobRetry[]): Promise<FileTask> {
-    const task = this.get(taskId);
-    this.requireTaskAccess(actor, task);
+    const task = this.queue.getForActor(actor, taskId);
     if (!["failed", "cancelled", "interrupted"].includes(task.status)) {
       throw new AppError(409, "Only failed, cancelled, or interrupted tasks can be retried", "TASK_RETRY_NOT_ALLOWED");
     }
@@ -433,7 +252,7 @@ export class TaskService {
       if (again) return again;
     }
     const asked = await taskKinds[task.type].recheck(this, task, actor);
-    const again = this.cloneTask(actor, task);
+    const again = this.queue.clone(actor, task);
     if (asked) this.audit.write({ actorType: "user", actorId: actor.id, action: "create_task", target: asked, result: "success" });
     this.audit.write({ actorType: "user", actorId: actor.id, action: "task_retry", target: { taskId, retryTaskId: again.id }, result: "success" });
     return again;
@@ -446,50 +265,11 @@ export class TaskService {
     return withoutPassword(input);
   }
 
-  failRunning(taskId: string, errorMessage = "Worker failed before executing task"): void {
-    const task = this.get(taskId);
-    // Not running any more, or asked to stop since it was read: a task asked to stop has stopped now.
-    if (!this.transition(taskId, "fail", errorMessage)) {
-      this.transition(taskId, "settle");
-      return;
-    }
-    this.audit.write({
-      actorType: "system",
-      action: "task_failed",
-      target: { taskId, type: task.type },
-      result: "failure"
-    });
-  }
-
   async createRestoreTrash(actor: Actor, trashItemId: string): Promise<FileTask> {
     return this.create(actor, {
       type: "restore_trash",
       sources: [{ rootSlug: "trash", path: trashItemId }]
     });
-  }
-
-  /** Takes the oldest task of the lane that may start: see `nextToStart`. */
-  claimNext(lane: TaskLane): FileTask | null {
-    const types = laneTypes(lane);
-    const queued = `status = 'queued' AND type IN (${types.map(() => "?").join(", ")})`;
-    // Asked every second by every worker, and nearly always answered with nothing.
-    if (!this.db.prepare(`SELECT 1 FROM tasks WHERE ${queued} LIMIT 1`).get(...types)) return null;
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      // A conversion claims no paths: it is taken in turn, and the many a saved job queues are not read through for the other lanes.
-      const media = laneTypes("media");
-      const active =
-        lane === "media"
-          ? this.db.prepare(`SELECT * FROM tasks WHERE ${queued} ORDER BY created_at ASC, rowid ASC LIMIT 1`).all(...types)
-          : this.db.prepare(`SELECT * FROM tasks WHERE status IN ('queued', 'running', 'cancelling') AND type NOT IN (${media.map(() => "?").join(", ")}) ORDER BY created_at ASC, rowid ASC`).all(...media);
-      const task = nextToStart(lane, rows<FileTask>(active));
-      if (task) this.transition(task.id, "start");
-      this.db.exec("COMMIT");
-      return task ? this.get(task.id) : null;
-    } catch (error) {
-      this.db.exec("ROLLBACK");
-      throw error;
-    }
   }
 
   async runTask(task: FileTask, actor: Actor): Promise<void> {
@@ -505,7 +285,7 @@ export class TaskService {
       await taskKinds[task.type].run(this, task, actor, progress);
       // What it had told is written while the row still takes it, before the task ends.
       progress.flush();
-      this.transition(task.id, "done");
+      this.queue.transition(task.id, "done");
       for (const change of taskChanges(this.db, task)) this.events.publish(change);
     } catch (error) {
       progress.flush();
@@ -515,7 +295,7 @@ export class TaskService {
         const { code, detail } = failureOf(error);
         this.db.prepare("INSERT OR REPLACE INTO task_failures (task_id, code, detail) VALUES (?, ?, ?)").run(task.id, code, detail);
       }
-      if (!this.transition(task.id, "fail", taskFailureMessage(error))) {
+      if (!this.queue.transition(task.id, "fail", taskFailureMessage(error))) {
         this.db.prepare("DELETE FROM task_failures WHERE task_id = ?").run(task.id);
         return;
       }
@@ -527,7 +307,7 @@ export class TaskService {
         result: "failure"
       });
     } finally {
-      this.transition(task.id, "settle");
+      this.queue.transition(task.id, "settle");
       this.db.prepare("UPDATE tasks SET pace_fps = NULL, pace_height = NULL WHERE id = ? AND pace_fps IS NOT NULL").run(task.id);
     }
   }
@@ -1646,41 +1426,6 @@ export class TaskService {
     // The folder may have gone since, and is then made again where it was.
     const { root } = await this.paths.resolveRootById(item.original_root_id, "/");
     this.permissions.require(actor, "edit", root, path.posix.dirname(item.original_path));
-  }
-
-  private requireTaskAccess(actor: Actor, task: FileTask): void {
-    if (actor.role === "ADMIN" || task.created_by === actor.id) return;
-    this.audit.write({
-      actorType: "user",
-      actorId: actor.id,
-      action: "permission_denied",
-      target: { action: "task_access", taskId: task.id },
-      result: "denied"
-    });
-    throw new AppError(403, "Task access denied", "TASK_ACCESS_DENIED", true);
-  }
-
-  private cloneTask(actor: Actor, task: FileTask): FileTask {
-    const ts = now();
-    const retryTask: FileTask = {
-      ...task,
-      id: id("task"),
-      status: "queued",
-      created_by: actor.id,
-      processed_files: 0,
-      processed_bytes: 0,
-      current_path: null,
-      error_message: null,
-      auth_snapshot_json: JSON.stringify({ actorId: actor.id, role: actor.role, retriedFrom: task.id }),
-      created_at: ts,
-      updated_at: ts,
-      started_at: null,
-      finished_at: null
-    };
-
-    this.insertTask(retryTask);
-    this.events.publish({ type: "task.created", userId: retryTask.created_by, task: retryTask });
-    return retryTask;
   }
 
   private taskInputFromTask(task: FileTask): z.infer<typeof taskInputSchema> {

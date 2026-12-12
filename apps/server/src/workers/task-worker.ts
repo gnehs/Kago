@@ -86,7 +86,7 @@ if (input.lane === "files") {
 function tidy(): void {
   // Where zip downloads were once written whole before they were fetched.
   void fsp.rm(path.join(input.env.appDataDir, "temp", "downloads"), { recursive: true, force: true }).catch(() => undefined);
-  void tasks.pruneFinished().catch(() => undefined);
+  void tasks.queue.pruneFinished().catch(() => undefined);
 }
 
 function schedule(delayMs: number): void {
@@ -100,7 +100,7 @@ async function tick(): Promise<void> {
   running = true;
   let task: FileTask | null = null;
   try {
-    task = tasks.claimNext(input.lane);
+    task = tasks.queue.claimNext(input.lane);
     if (!task) {
       failureCount = 0;
       schedule(1000);
@@ -121,7 +121,7 @@ async function tick(): Promise<void> {
     schedule(0);
   } catch (error) {
     if (task) {
-      tasks.failRunning(task.id);
+      tasks.queue.failRunning(task.id);
       post({ type: "current", taskId: null });
     }
     failureCount += 1;

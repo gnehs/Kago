@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { openDb } from "../src/db/db.ts";
-import { TaskService } from "../src/services/task.service.ts";
+import { TaskQueue } from "../src/services/task-queue.ts";
 import { taskTransitions } from "../src/services/task-status.ts";
 
 const statuses = ["queued", "paused", "running", "cancelling", "done", "failed", "cancelled", "interrupted"];
@@ -16,7 +16,7 @@ async function fixture(t) {
   const db = openDb({ appDataDir });
   const events = [];
   const audits = [];
-  const tasks = new TaskService(db, null, null, { write: (entry) => audits.push(entry) }, { publish: (event) => events.push(event) }, appDataDir, null, null);
+  const tasks = new TaskQueue(db, { write: (entry) => audits.push(entry) }, { publish: (event) => events.push(event) });
   db.prepare("INSERT INTO users (id, email, password_hash, display_name, role, created_at, updated_at) VALUES (?, ?, 'x', 'Admin', 'ADMIN', 0, 0)").run(admin.id, admin.email);
   t.after(async () => {
     db.close();

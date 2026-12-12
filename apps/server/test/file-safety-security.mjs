@@ -59,10 +59,10 @@ async function harness(t, folders = ["family", "other"]) {
   });
   const run = async (type, sources, destination, conflicts) => {
     const created = await tasks.create(actor, { type, sources, ...(destination ? { destination } : {}), ...(conflicts ? { options: { conflicts } } : {}) });
-    const claimed = tasks.claimNext(taskKinds[type].lane);
+    const claimed = tasks.queue.claimNext(taskKinds[type].lane);
     assert.equal(claimed.id, created.id);
     await tasks.runTask(claimed, actor);
-    return tasks.get(created.id);
+    return tasks.queue.get(created.id);
   };
   const trashed = () => db.prepare("SELECT * FROM trash_items WHERE restored_at IS NULL").all();
   return { dataDir, appDataDir, db, tasks, fsService, actor, roots, paths, run, trashed, family: path.join(dataDir, "family"), other: path.join(dataDir, "other") };
@@ -386,8 +386,8 @@ test("a watched folder's conversion leaves a source that changed while it was re
 
   const job = { id: "job_test", input: { rootSlug: "family", path: "/in" }, options: convertJobOptionsSchema.parse({ after: "delete", copyOthers: true }) };
   const created = await tasks.createConvert(actor, { sources: [{ rootSlug: "family", path: "/in" }], destination: { rootSlug: "other", path: "/" }, spec: convertSpecSchema.parse({ format: "mp4" }) }, job);
-  await tasks.runTask(tasks.claimNext("media"), actor);
-  assert.equal(tasks.get(created.id).status, "failed");
+  await tasks.runTask(tasks.queue.claimNext("media"), actor);
+  assert.equal(tasks.queue.get(created.id).status, "failed");
   assert.equal(await read(source), "first part and more");
 });
 

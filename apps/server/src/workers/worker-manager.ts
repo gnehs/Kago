@@ -3,7 +3,7 @@ import type { Env } from "../config/env.js";
 import { requestsUnderWay } from "../lib/give-way.js";
 import { logger } from "../lib/logger.js";
 import type { TaskLane } from "../services/task-kinds.js";
-import type { TaskService } from "../services/task.service.js";
+import type { TaskQueue } from "../services/task-queue.js";
 import type { EventHub, ServerEvent } from "../ws/events.js";
 
 type WorkerToMainMessage =
@@ -20,7 +20,7 @@ export class WorkerManager {
   private failureCount = 0;
 
   constructor(
-    private readonly tasks: TaskService,
+    private readonly queue: TaskQueue,
     private readonly env: Env,
     private readonly events: EventHub,
     /** Which line of tasks its worker takes from. */
@@ -71,7 +71,7 @@ export class WorkerManager {
       const taskId = this.currentTaskId;
       this.currentTaskId = null;
       if (this.stopping) return;
-      if (taskId) this.tasks.failRunning(taskId, "Worker exited before completing task");
+      if (taskId) this.queue.failRunning(taskId, "Worker exited before completing task");
       const delayMs = this.nextBackoffDelay();
       logger.warn(`${this.lane} task worker exited; scheduling restart`, { code, delayMs });
       this.restartTimer = setTimeout(() => this.spawnWorker(), delayMs);

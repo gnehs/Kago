@@ -63,10 +63,10 @@ async function harness(t) {
   });
   const run = async (type, sources, destination) => {
     const created = await tasks.create(actor, { type, sources, destination });
-    const claimed = tasks.claimNext(taskKinds[type].lane);
+    const claimed = tasks.queue.claimNext(taskKinds[type].lane);
     assert.equal(claimed.id, created.id);
     await tasks.runTask(claimed, actor);
-    return tasks.get(created.id);
+    return tasks.queue.get(created.id);
   };
   const shown = () => events.filter((event) => event.type === "task.progress" && event.patch.current_path).map((event) => event.patch.current_path);
   return {
