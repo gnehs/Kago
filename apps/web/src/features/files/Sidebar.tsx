@@ -13,7 +13,7 @@ import { useWorkspaceStore } from "@/stores/workspace";
 import { useClipboardStore, type FileRef } from "@/stores/clipboard";
 import type { FileWindow, Root } from "@/types/kago";
 import { FileIcon } from "@/components/kago/file-icon";
-import { downloadFiles, newFolderIn, pasteClipboard, renameFile, setClipboard, trashFiles } from "./useFileActions";
+import { downloadFiles, newFolderIn, pasteClipboard, renameFile, setClipboard, trashFiles } from "./fileActions";
 import { t } from "@/lib/i18n";
 
 const FOLDER = { kind: "folder", type: "", name: "" } as const;

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "@/api/keys";
 import { fileViews } from "@/features/files/fileLayout";
-import { pasteClipboard, renameFile, setClipboard, trashFiles } from "@/features/files/useFileActions";
+import { pasteClipboard, renameFile, setClipboard, trashFiles } from "@/features/files/fileActions";
 import { nfc, parentPath } from "@/lib/paths";
 import { keyboardTaken } from "@/lib/keyboard";
 import { useClipboardStore } from "@/stores/clipboard";

@@ -6,10 +6,9 @@ import { api, apiTask, thumbnailUrl } from "@/api/client";
 import { useFileList, useRoots, useShelves } from "@/api/hooks";
 import { KagoIconButton } from "@/components/kago/icon-button";
 import { KagoDropdownMenu, KagoMenuItem, KagoMenuNote, KagoMenuSeparator } from "@/components/kago/menu";
-import { setDragDownload, setDragPreview } from "@/features/files/dragOut";
+import { KAGO_DRAG_TYPE, readDraggedFiles, startDragOut } from "@/features/files/dragOut";
 import { FileTile } from "@/components/kago/file-icon";
 import { namedItem, thumbnailKind } from "@/lib/fileKind";
-import { KAGO_DRAG_TYPE, readDraggedFiles } from "@/features/files/useFileActions";
 import { baseName, displayPath, ensureZipName, joinLogicalPath } from "@/lib/paths";
 import { run } from "@/lib/run";
 import { useCompact } from "@/lib/useCompact";
@@ -166,11 +165,7 @@ export function Shelf() {
   /** Dragged out, items are what they would be coming from a file window: dropped on one they are copied or moved, outside the browser downloaded. */
   function dragOut(event: React.DragEvent<HTMLElement>, dragged: ShelfItem[]) {
     draggingOut.current = true;
-    event.dataTransfer.setData(KAGO_DRAG_TYPE, JSON.stringify(dragged.map((item) => ({ rootSlug: item.root_slug, path: item.path }))));
-    // One address downloads from one place, so items gathered from several only go to file windows.
-    const rootSlug = dragged[0]!.root_slug;
-    if (dragged.every((item) => item.root_slug === rootSlug)) setDragDownload(event.dataTransfer, rootSlug, dragged.map((item) => ({ path: item.path, name: item.name, kind: item.kind === "folder" ? "folder" : "file" })));
-    setDragPreview(event.dataTransfer, event.currentTarget, dragged.length);
+    startDragOut(event, dragged.map((item) => ({ rootSlug: item.root_slug, path: item.path, name: item.name, kind: item.kind === "folder" ? "folder" : "file" })));
   }
 
   // Sending the whole shelf somewhere is asked for now and then, and waits in the menu; dragging is what the shelf is for.

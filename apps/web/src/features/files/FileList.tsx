@@ -10,11 +10,10 @@ import { useClipboardStore } from "@/stores/clipboard";
 import { setFolderView } from "@/stores/settings";
 import { folderTitle, useFocused, useWorkspaceStore } from "@/stores/workspace";
 import type { FileItem, FolderView, FolderWindow } from "@/types/kago";
-import { setDragDownload, setDragPreview } from "./dragOut";
+import { startDragOut } from "./dragOut";
 import { FileIcon } from "@/components/kago/file-icon";
 import { FileThumbnail } from "@/components/kago/file-thumbnail";
 import { GRID_SIZES, LIST_HEADER_HEIGHT, revealIndex, useFileLayout, useVisibleRange, type FileLayout, type FileTree } from "./fileLayout";
-import { KAGO_DRAG_TYPE } from "./useFileActions";
 import { useTouchPress, type TouchPress } from "./useTouchPress";
 import { t } from "@/lib/i18n";
 
@@ -95,10 +94,7 @@ function itemProps({ window, items, selectedPaths, onSelect, onOpen, onContextIt
       // Dragging an item that is not selected picks it up alone, and selects it, as a click would have.
       const dragged = selected ? items.filter((entry) => selectedPaths.has(entry.path)) : [item];
       if (!selected) useWorkspaceStore.getState().selectItems(window.id, [item.path]);
-      event.dataTransfer.setData(KAGO_DRAG_TYPE, JSON.stringify(dragged.map(({ path }) => ({ rootSlug: window.rootSlug, path }))));
-      event.dataTransfer.effectAllowed = "copyMove";
-      setDragDownload(event.dataTransfer, window.rootSlug, dragged);
-      setDragPreview(event.dataTransfer, event.currentTarget, dragged.length);
+      startDragOut(event, dragged.map((entry) => ({ ...entry, rootSlug: window.rootSlug })));
     },
     onClick(event: React.MouseEvent) {
       const from = press.click();

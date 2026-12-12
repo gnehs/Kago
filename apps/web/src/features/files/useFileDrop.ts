@@ -3,7 +3,10 @@ import { parentPath } from "@/lib/paths";
 import { droppedTree } from "@/lib/uploadTree";
 import type { FolderWindow } from "@/types/kago";
 import type { classifyFileWindowError } from "./WindowErrorState";
-import { placeable, readDraggedFiles, type FileActions, type FileRef } from "./useFileActions";
+import { readDraggedFiles } from "./dragOut";
+import type { FileRef } from "@/stores/clipboard";
+import { placeable } from "./fileActions";
+import type { FileActions } from "./useFileActions";
 
 export type DropChoice = { sources: FileRef[]; destination: FileRef; x: number; y: number };
 
