@@ -189,7 +189,7 @@ export class FsService {
     this.permissions.require(actor, "view", safe.root, safe.logicalPath);
     if (!(await this.storage.stat(safe)).isDirectory()) throw new AppError(400, "Path is not a folder", "NOT_FOLDER");
     // Where the folders listed are a server's shares, nothing can be added beside them or done to them.
-    const fixed = isRemote(safe.root) && this.storage.remote.isFixed(safe.root, path.posix.join(safe.logicalPath, "child"));
+    const fixed = this.storage.isFixed(safe.root, path.posix.join(safe.logicalPath, "child"));
     return { safe, readonly: Boolean(safe.root.readonly) || fixed };
   }
 
@@ -408,7 +408,7 @@ export class FsService {
           size: entry.size,
           mtime: entry.mtimeMs,
           type: entry.directory ? "folder" : lookup(entry.name) || "application/octet-stream",
-          readonly: Boolean(safe.root.readonly) || this.storage.remote.isFixed(safe.root, logicalPath),
+          readonly: Boolean(safe.root.readonly) || this.storage.isFixed(safe.root, logicalPath),
           tags: tags.get(entry.name) ?? []
         };
       });
@@ -651,7 +651,7 @@ export class FsService {
     };
     if (isRemote(source.root)) {
       if (source.logicalPath === "/") throw new AppError(400, "Invalid path", "INVALID_PATH");
-      if (this.storage.remote.isFixed(source.root, source.logicalPath)) throw sharesAreFixed();
+      if (this.storage.isFixed(source.root, source.logicalPath)) throw sharesAreFixed();
       const parent = await this.paths.resolveExisting(rootSlug, path.posix.dirname(source.logicalPath));
       // Unlike on disk, a remote is not asked to tell a name from its own other spelling: a rename to the name it has is refused.
       await this.storage.assertNameAvailable(parent, this.storage.name(target), target.logicalPath === source.logicalPath ? undefined : this.storage.name(source));
@@ -708,7 +708,7 @@ export class FsService {
     };
     for (const move of moves) {
       if (remote) {
-        if (this.storage.remote.isFixed(move.source.root, move.source.logicalPath)) throw sharesAreFixed();
+        if (this.storage.isFixed(move.source.root, move.source.logicalPath)) throw sharesAreFixed();
         move.directory = (await this.storage.stat(move.source)).isDirectory();
       } else {
         move.id = (await identity(move.source.absolutePath)) ?? move.id;

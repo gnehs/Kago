@@ -699,7 +699,7 @@ export class TaskService {
   private assertNotFixed(safe: SafePath, child?: string): void {
     const target = child === undefined ? safe.logicalPath : path.posix.join(safe.logicalPath, child);
     if (target === "/") throw new AppError(400, "Invalid path", "INVALID_PATH");
-    if (isRemote(safe.root) && this.storage.remote.isFixed(safe.root, target)) throw sharesAreFixed();
+    if (this.storage.isFixed(safe.root, target)) throw sharesAreFixed();
     if (this.paths.isTrash(safe.root, target)) throw new AppError(400, "Invalid path", "INVALID_PATH");
   }
 
@@ -1138,7 +1138,7 @@ export class TaskService {
     const segments = this.safeZipEntrySegments(entry);
     const target = path.posix.join(dest.logicalPath, ...segments);
     if (this.storage.remote.isTrash(dest.root, target)) throw new AppError(400, "Unsafe zip entry", "UNSAFE_ZIP_ENTRY");
-    if (this.storage.remote.isFixed(dest.root, target)) throw sharesAreFixed();
+    if (this.storage.isFixed(dest.root, target)) throw sharesAreFixed();
     if (isZipDirectory(entry)) {
       await this.storage.remote.mkdir(dest.root, target);
       return 0;

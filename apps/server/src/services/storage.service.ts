@@ -10,6 +10,7 @@ import { isSystemFile } from "../lib/system-files.js";
 import type { ZipEntry } from "../lib/zip-stream.js";
 import { isRemote, type RemoteStorage } from "../storage/remote-storage.js";
 import { isLocalTrash, type SafePath } from "./path.service.js";
+import type { Root } from "./types.js";
 
 /** What Kago needs to know of a file wherever it is kept. Satisfied by `fs.Stats`. */
 export type FileStat = { size: number; mtimeMs: number; mtime: Date; isFile(): boolean; isDirectory(): boolean };
@@ -41,6 +42,11 @@ export class StorageService {
     const entry = safe.entry ?? (await this.remote.stat(safe.root, safe.logicalPath));
     if (!entry) throw new AppError(404, "Path not found", "PATH_NOT_FOUND");
     return { size: entry.size, mtimeMs: entry.mtimeMs, mtime: new Date(entry.mtimeMs), isFile: () => !entry.directory, isDirectory: () => entry.directory };
+  }
+
+  /** Whether the path is a remote location itself or one of its server's own shares, which Kago cannot add to, rename or remove. On disk nothing is. */
+  isFixed(root: Root, logicalPath: string): boolean {
+    return isRemote(root) && this.remote.isFixed(root, logicalPath);
   }
 
   /** The file's own name, as it is stored. */

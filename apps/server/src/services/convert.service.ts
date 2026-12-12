@@ -145,7 +145,7 @@ export class ConvertService {
   private async writableFolder(actor: Actor, ref: FileRef): Promise<SafePath> {
     const safe = await this.folder(ref);
     this.permissions.require(actor, "edit", safe.root, safe.logicalPath);
-    if (isRemote(safe.root) && this.storage.remote.isFixed(safe.root, path.posix.join(safe.logicalPath, "new"))) throw sharesAreFixed();
+    if (this.storage.isFixed(safe.root, path.posix.join(safe.logicalPath, "new"))) throw sharesAreFixed();
     return safe;
   }
 
