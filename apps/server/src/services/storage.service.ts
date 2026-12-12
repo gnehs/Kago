@@ -59,9 +59,14 @@ export class StorageService {
    * interface shows it and since a remote's has none of its own; that name is free text, so it is made one safe name.
    */
   archiveName(safe: SafePath): string {
-    if (safe.logicalPath !== "/") return nfc(this.name(safe));
-    const name = nfc(safe.root.name).replace(/[/\\\0]/g, "_");
+    if (safe.logicalPath !== "/") return this.displayName(safe);
+    const name = this.displayName(safe).replace(/[/\\\0]/g, "_");
     return isSafeLogicalSegment(name) ? name : "_";
+  }
+
+  /** What the interface calls the file or folder: the top of a location goes by the location's name, as everywhere else. */
+  displayName(safe: SafePath): string {
+    return nfc(safe.logicalPath === "/" ? safe.root.name : this.name(safe));
   }
 
   source(safe: SafePath, stat: { size: number; mtimeMs: number }): FileSource {

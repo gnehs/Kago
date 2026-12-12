@@ -1023,6 +1023,24 @@ test("folders and selections download as one archive written on the fly", async 
   }
 });
 
+test("the top of a location goes on the Shelf under the location's name", async () => {
+  const fixture = await createFixture("kago-shelf-top.");
+  const { app, admin } = await startServer(fixture);
+
+  try {
+    const root = (await admin.get("/api/roots")).json.find((item) => item.slug === "photos");
+    assert.equal((await admin.patch(`/api/roots/${root.id}`, { name: "相簿" })).statusCode, 200);
+    const shelf = await admin.post("/api/shelves", { name: "Top shelf" });
+    const item = await admin.post(`/api/shelves/${shelf.json.id}/items`, { rootSlug: "photos", path: "/" });
+    assert.equal(item.statusCode, 200);
+    assert.equal(item.json.name, "相簿");
+    assert.equal((await admin.post(`/api/shelves/${shelf.json.id}/items`, { rootSlug: "photos", path: "/public" })).json.name, "public");
+  } finally {
+    await app.close();
+    await rm(fixture.baseDir, { recursive: true, force: true });
+  }
+});
+
 test("filenames are written in NFC while existing names keep their on-disk form", async () => {
   const fixture = await createFixture("kago-smoke-nfc.");
   const app = await buildApp(testEnv(fixture));

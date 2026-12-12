@@ -72,6 +72,8 @@ export function openDb(env: Env, options: { interruptRunningTasks?: boolean } = 
     WHERE json_type(settings_json, '$.finderTags') IS NOT NULL;
     UPDATE audit_logs SET action = 'tag_update' WHERE action = 'finder_tag_update'
   `);
+  // The top of a remote location once went on the Shelf with no name at all; it goes by the location's name.
+  db.exec("UPDATE shelf_items SET name = (SELECT name FROM roots WHERE roots.id = shelf_items.root_id) WHERE path = '/' AND name = ''");
   placeAuditRowsAloud(db);
   classAuditRows(db);
   if (options.interruptRunningTasks ?? true) {
