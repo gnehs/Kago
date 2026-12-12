@@ -10,7 +10,6 @@ import { openDb } from "../src/db/db.ts";
 import { SecretBox } from "../src/lib/secret-box.ts";
 import { AuditService } from "../src/services/audit.service.ts";
 import { AuthService } from "../src/services/auth.service.ts";
-import { FsService } from "../src/services/fs.service.ts";
 import { PathService } from "../src/services/path.service.ts";
 import { PermissionService } from "../src/services/permission.service.ts";
 import { PreferenceService } from "../src/services/preference.service.ts";
@@ -168,7 +167,7 @@ async function trashHarness(t) {
   const paths = new PathService(roots, remote);
   const permissions = new PermissionService(db, audit);
   const preferences = new PreferenceService(db, roots, paths, publisher);
-  const tasks = new TaskService(db, paths, permissions, audit, publisher, appDataDir, new FsService(paths, permissions, audit, storage, appDataDir, preferences), storage, preferences);
+  const tasks = new TaskService(db, paths, permissions, audit, publisher, appDataDir, storage, preferences);
   const user = await new AuthService(db, env).createUser({ email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin", role: "ADMIN" }, true);
   const actor = { id: user.id, email: user.email, displayName: "Admin", role: "ADMIN", disabled: false };
 

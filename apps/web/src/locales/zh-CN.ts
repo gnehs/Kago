@@ -618,7 +618,6 @@ export const zhCN: Dictionary = {
   "Couldn’t clear the tasks": "清除任务失败",
   "No tasks right now": "目前没有任务",
   "Restore from Trash": "从回收站还原",
-  "Thumbnails": "生成缩略图",
   "Queued": "等待中",
   "Running": "执行中",
   "Paused": "已暂停",

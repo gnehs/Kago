@@ -60,6 +60,8 @@ export function openDb(env: Env, options: { interruptRunningTasks?: boolean } = 
   dropRsync(db);
   // Zip downloads were once written whole by a task before the browser fetched them; they now stream as they are asked for.
   db.exec("DELETE FROM tasks WHERE type = 'download_zip'");
+  // Thumbnails were once drawn ahead by a task; they are drawn when they are first asked for.
+  db.exec("DELETE FROM tasks WHERE type = 'thumbnail'");
   // Kago once kept tags of its own beside the ones kept on the files. Only the latter are left.
   db.exec("DROP TABLE IF EXISTS file_tags; DROP TABLE IF EXISTS tags");
   // What an auto-convert had done was once kept apart from the folders; the destination now tells it.

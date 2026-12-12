@@ -618,7 +618,6 @@ export const zhTW: Dictionary = {
   "Couldn’t clear the tasks": "清除任務失敗",
   "No tasks right now": "目前沒有任務",
   "Restore from Trash": "從垃圾桶還原",
-  "Thumbnails": "產生縮圖",
   "Queued": "等待中",
   "Running": "執行中",
   "Paused": "已暫停",

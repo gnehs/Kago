@@ -123,7 +123,6 @@ export const taskKinds: Record<TaskType, TaskKind> = {
     recheck: asked,
     changes: ({ into, tree }) => into && tree(into)
   },
-  thumbnail: { lane: "files", claims: sourcesOnly, run: (tasks, task, actor) => tasks.runThumbnail(task, actor), recheck: asked, changes: nothing },
   sync: {
     lane: "files",
     claims: ({ sources, destination: { sync } }) => (sync?.destination ? [...sources, sync.destination] : sources),

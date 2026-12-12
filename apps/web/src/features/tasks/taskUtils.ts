@@ -13,7 +13,6 @@ const typeLabels: Record<FileTask["type"], string> = {
   delete: t("Delete"),
   restore_trash: t("Restore from Trash"),
   empty_trash: t("Empty Trash"),
-  thumbnail: t("Thumbnails"),
   sync: t("Sync"),
   convert: t("Convert"),
   remux: t("Repack")

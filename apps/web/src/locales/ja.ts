@@ -618,7 +618,6 @@ export const ja: Dictionary = {
   "Couldn’t clear the tasks": "タスクを消去できませんでした",
   "No tasks right now": "タスクはありません",
   "Restore from Trash": "ゴミ箱から戻す",
-  "Thumbnails": "サムネイル作成",
   "Queued": "待機中",
   "Running": "実行中",
   "Paused": "一時停止",

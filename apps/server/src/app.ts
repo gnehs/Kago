@@ -87,7 +87,7 @@ export async function buildApp(env: Env) {
       if (event.type === "task.created" || (event.type === "task.progress" && event.patch.status === "queued")) for (const worker of workers) worker.wake();
     }
   };
-  const tasks = new TaskService(db, paths, permissions, audit, taskEvents, env.appDataDir, fsService, storage, preferences);
+  const tasks = new TaskService(db, paths, permissions, audit, taskEvents, env.appDataDir, storage, preferences);
   const shelves = new ShelfService(db, paths, permissions, events, audit, storage);
   const shares = new ShareService(db, paths, permissions, audit, events, storage, fsService, env.sessionSecret, secrets);
   const sync = new SyncService(db, tasks, auth, audit, remotes);

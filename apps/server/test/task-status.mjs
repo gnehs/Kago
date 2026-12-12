@@ -16,7 +16,7 @@ async function fixture(t) {
   const db = openDb({ appDataDir });
   const events = [];
   const audits = [];
-  const tasks = new TaskService(db, null, null, { write: (entry) => audits.push(entry) }, { publish: (event) => events.push(event) }, appDataDir, null, null, null);
+  const tasks = new TaskService(db, null, null, { write: (entry) => audits.push(entry) }, { publish: (event) => events.push(event) }, appDataDir, null, null);
   db.prepare("INSERT INTO users (id, email, password_hash, display_name, role, created_at, updated_at) VALUES (?, ?, 'x', 'Admin', 'ADMIN', 0, 0)").run(admin.id, admin.email);
   t.after(async () => {
     db.close();

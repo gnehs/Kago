@@ -72,7 +72,6 @@ export type TaskType =
   | "empty_trash"
   | "compress"
   | "extract"
-  | "thumbnail"
   | "sync"
   | "convert"
   | "remux";

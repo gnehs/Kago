@@ -406,12 +406,6 @@ test("minimum file-manager demo flow", async () => {
     assert.equal(extracted.current_path, "/2026/extracted/readme.txt");
     assert.equal((await admin.get("/api/fs/download?rootSlug=photos&path=/2026/extracted/readme.txt")).payload, "public");
 
-    const thumbnailTask = await admin.post("/api/tasks", {
-      type: "thumbnail",
-      sources: [{ rootSlug: "photos", path: "/public/uploaded.txt" }]
-    });
-    assert.equal((await waitTask(admin, thumbnailTask.json.id)).status, "done");
-
     const trashTask = await admin.post("/api/tasks", {
       type: "delete_to_trash",
       sources: [{ rootSlug: "photos", path: "/public/uploaded.txt" }]

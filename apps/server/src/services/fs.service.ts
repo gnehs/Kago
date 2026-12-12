@@ -934,10 +934,6 @@ export class FsService {
     return this.thumbnailer.prune();
   }
 
-  async warmThumbnail(actor: Actor, rootSlug: string, logicalPath: string) {
-    await this.prepareThumbnail(actor, rootSlug, logicalPath);
-  }
-
   private async prepareThumbnail(actor: Actor, rootSlug: string, logicalPath: string, medium = false): Promise<Thumbnail | null> {
     const safe = await this.paths.resolveExisting(rootSlug, logicalPath);
     this.permissions.require(actor, "view", safe.root, safe.logicalPath);

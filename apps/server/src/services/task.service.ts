@@ -27,7 +27,6 @@ import type { EventPublisher } from "../ws/events.js";
 import { ArchivePasswordService } from "./archive-password.service.js";
 import type { AuditService } from "./audit.service.js";
 import { convertInputSchema, convertJobOptionsSchema, ConvertService, remuxInputSchema, type ConvertInput, type ConvertJobRun, type RemuxInputSpec, type TaskHandle } from "./convert.service.js";
-import type { FsService } from "./fs.service.js";
 import { liesWithin, sharesAreFixed, type PathService, type SafePath } from "./path.service.js";
 import type { Level, PermissionService } from "./permission.service.js";
 import type { PreferenceService } from "./preference.service.js";
@@ -81,8 +80,7 @@ export const taskInputSchema = z.object({
     "restore_trash",
     "empty_trash",
     "compress",
-    "extract",
-    "thumbnail"
+    "extract"
   ]),
   sources: z.array(fileRefSchema).default([]),
   destination: fileRefSchema.optional(),
@@ -139,7 +137,6 @@ export class TaskService {
     private readonly audit: AuditService,
     private readonly events: EventPublisher,
     private readonly appDataDir: string,
-    private readonly fsService: FsService,
     private readonly storage: StorageService,
     private readonly preferences: PreferenceService
   ) {
@@ -1613,15 +1610,6 @@ export class TaskService {
     this.events.publish({ type: "task.progress", userId: this.get(taskId).created_by, taskId, patch: { total_bytes: totalBytes } });
   }
 
-  async runThumbnail(task: FileTask, actor: Actor): Promise<void> {
-    const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
-    for (const source of sources) {
-      await this.progress(task.id, source.path);
-      await this.fsService.warmThumbnail(actor, source.rootSlug, source.path);
-      await this.bumpProcessed(task.id);
-    }
-  }
-
   private async assertTaskPermissions(actor: Actor, input: z.infer<typeof taskInputSchema>): Promise<void> {
     if (input.type === "copy" || input.type === "move") {
       const destination = this.requiredDestination(input);
@@ -1680,14 +1668,6 @@ export class TaskService {
       const destination = this.requiredDestination(input);
       const dest = await this.paths.resolveExisting(destination.rootSlug, destination.path);
       this.permissions.require(actor, "edit", dest.root, dest.logicalPath);
-      for (const source of input.sources) {
-        const safe = await this.paths.resolveExisting(source.rootSlug, source.path);
-        this.permissions.require(actor, "view", safe.root, safe.logicalPath);
-      }
-      return;
-    }
-
-    if (input.type === "thumbnail") {
       for (const source of input.sources) {
         const safe = await this.paths.resolveExisting(source.rootSlug, source.path);
         this.permissions.require(actor, "view", safe.root, safe.logicalPath);

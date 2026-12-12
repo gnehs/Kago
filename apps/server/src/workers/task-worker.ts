@@ -11,7 +11,6 @@ import { RemoteStorage } from "../storage/remote-storage.js";
 import { StorageService } from "../services/storage.service.js";
 import { AuditService } from "../services/audit.service.js";
 import { AuthService } from "../services/auth.service.js";
-import { FsService } from "../services/fs.service.js";
 import { PathService } from "../services/path.service.js";
 import { PermissionService } from "../services/permission.service.js";
 import { PreferenceService } from "../services/preference.service.js";
@@ -58,8 +57,7 @@ const paths = new PathService(roots, remote);
 const permissions = new PermissionService(db, audit);
 const auth = new AuthService(db, input.env);
 const preferences = new PreferenceService(db, roots, paths, parentEvents);
-const fsService = new FsService(paths, permissions, audit, storage, input.env.appDataDir, preferences);
-const tasks = new TaskService(db, paths, permissions, audit, parentEvents, input.env.appDataDir, fsService, storage, preferences);
+const tasks = new TaskService(db, paths, permissions, audit, parentEvents, input.env.appDataDir, storage, preferences);
 
 let stopped = false;
 let running = false;
