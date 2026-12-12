@@ -4,14 +4,6 @@ export const IDLE_MS = 2500;
 /** The controls are up while paused, and while playing only as long as the pointer is about or a slider is held. */
 export const controlsShown = (state: { playing: boolean; active: boolean; dragging: boolean }) => !state.playing || state.active || state.dragging;
 
-/** `0:12`, or `1:02:03` for a video of an hour or more. */
-export function formatClock(seconds: number, long: boolean) {
-  const whole = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
-  const pad = (value: number) => String(value).padStart(2, "0");
-  const minutes = Math.floor((whole % 3600) / 60);
-  return long ? `${Math.floor(whole / 3600)}:${pad(minutes)}:${pad(whole % 60)}` : `${Math.floor(whole / 60)}:${pad(whole % 60)}`;
-}
-
 // Lucide's glyphs, as Kago draws them elsewhere.
 const SPEAKER = "M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z";
 const GLYPHS = {

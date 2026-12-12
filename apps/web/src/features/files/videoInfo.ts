@@ -1,4 +1,4 @@
-import { formatClock } from "@/lib/format";
+import { formatClock } from "@kago/plugin-sdk/player";
 import { t } from "@/lib/i18n";
 import { languageLabel } from "@/lib/subtitles";
 import { chromaSampling } from "./videoCapabilities";

@@ -2,7 +2,7 @@ import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from "l
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { KagoIconButton } from "@/components/kago/icon-button";
 import type { TimelinePicture } from "@/features/files/storyboard";
-import { formatClock } from "@/lib/format";
+import { formatClock } from "@kago/plugin-sdk/player";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 

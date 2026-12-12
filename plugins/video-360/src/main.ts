@@ -1,7 +1,8 @@
 import { connect } from "@kago/plugin-sdk";
+import { formatClock, playerKeyAction } from "@kago/plugin-sdk/player";
 import "@kago/plugin-sdk/kago.css";
 import "./style.css";
-import { controlsShown, createSlider, element, formatClock, IDLE_MS, playerButton, setGlyph, setLabel } from "./controls";
+import { controlsShown, createSlider, element, IDLE_MS, playerButton, setGlyph, setLabel } from "./controls";
 import { parseMovie, readMoov, type Movie, type Track } from "./mp4";
 import { PanoramaPlayer } from "./panorama";
 import { chooseBackend, lensMime, type BackendId, type Browser } from "./backends";
@@ -14,15 +15,12 @@ import { stringsFor } from "./strings";
 
 const MUTED_KEY = "muted";
 const VOLUME_KEY = "volume";
-const VOLUME_STEP = 0.1;
 /** How long the hint to drag and zoom stays up once the picture is there. */
 const HINT_MS = 4500;
 const DEGREE = Math.PI / 180;
 const HOME: View = { yaw: 0, pitch: 0, fov: 80 * DEGREE };
 const MIN_FOV = 20 * DEGREE;
 const MAX_FOV = 120 * DEGREE;
-/** How far the arrow keys seek, in seconds. */
-const STEP = 5;
 /** How long a wait on Kago's server goes before the viewer says what it is waiting for. */
 const SAY_WAIT = 4000;
 
@@ -229,18 +227,15 @@ canvas.addEventListener(
 
 addEventListener("keydown", (event) => {
   player?.resumeAudio();
-  if (event.metaKey || event.ctrlKey || event.altKey || !player) return;
-  // A focused button keeps the keys it answers to itself.
-  if ((event.target as Element).closest("button") && [" ", "Enter"].includes(event.key)) return;
-  const key = event.key.toLowerCase();
-  if (key === " " || key === "k") player.playing ? player.pause() : player.play();
-  else if (key === "m") setSound(volume || 1, !silent());
-  else if (key === "f") toggleFullscreen();
-  else if (key === "r") setView(HOME);
-  else if (key === "arrowleft") player.seek(player.time() - STEP);
-  else if (key === "arrowright") player.seek(player.time() + STEP);
-  else if (key === "arrowup") setSound(volume + VOLUME_STEP, false);
-  else if (key === "arrowdown") setSound(volume - VOLUME_STEP, false);
+  if (!player) return;
+  const action = playerKeyAction(event, { fullscreen: true });
+  if (action?.kind === "toggle") player.playing ? player.pause() : player.play();
+  else if (action?.kind === "mute") setSound(volume || 1, !silent());
+  else if (action?.kind === "fullscreen") toggleFullscreen();
+  else if (action?.kind === "seek") player.seek(player.time() + action.by);
+  else if (action?.kind === "volume") setSound(volume + action.by, false);
+  // R, this viewer's own key, turns the view back to where it started.
+  else if (!action && !event.metaKey && !event.ctrlKey && !event.altKey && event.key.toLowerCase() === "r") setView(HOME);
   else return;
   event.preventDefault();
   wake();

@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./protocol": "./src/protocol.ts",
+    "./player": "./src/player.ts",
     "./kago.css": "./src/kago.css",
     "./player-look.css": "./src/player-look.css"
   },

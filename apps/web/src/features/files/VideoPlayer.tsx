@@ -3,8 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefO
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { PlayerButton, PlayerSlider, PlayerTransport } from "@/components/kago/player";
-import { playerKeyAction } from "@/components/kago/player-keys";
-import { formatClock } from "@/lib/format";
+import { formatClock, playerKeyAction } from "@kago/plugin-sdk/player";
 import { getVideoVolume, setVideoVolume } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { startCompositePip } from "./compositePip";

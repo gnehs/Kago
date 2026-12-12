@@ -1,3 +1,8 @@
+/**
+ * What a video or music player does with the keyboard, and how it writes a playhead position, the same in Kago's own
+ * players as in a plugin's. A plugin that draws a player of its own imports these so its keys and clock read as Kago's.
+ */
+
 const SEEK_STEP = 5;
 const VOLUME_STEP = 0.1;
 
@@ -26,7 +31,10 @@ export type PlayerKeyOptions = {
   previous?: boolean;
 };
 
-/** What a key pressed in a player asks of it, or null when the key is not the player's. */
+/**
+ * What a key pressed in a player asks of it, or null when the key is not the player's: Space or K, the arrow keys, M
+ * and Escape always; the rest only where `options` says the player has them. Seeking moves 5 seconds, the volume a tenth.
+ */
 export function playerKeyAction(event: PlayerKeyEvent, options: PlayerKeyOptions): PlayerKeyAction | null {
   const target = event.target as Element | null;
   const inMenu = Boolean(target?.closest("[role=menu]"));
@@ -49,4 +57,12 @@ export function playerKeyAction(event: PlayerKeyEvent, options: PlayerKeyOptions
   if (key === "p" && event.shiftKey && options.previous) return { kind: "previous" };
   if (key === "l" && options.lyrics) return { kind: "lyrics" };
   return null;
+}
+
+/** A playhead position: `1:05`, or `1:02:05` once `long`, which is when the whole length reaches an hour. */
+export function formatClock(seconds: number, long = seconds >= 3600) {
+  const total = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const minutes = Math.floor((total % 3600) / 60);
+  const tail = String(total % 60).padStart(2, "0");
+  return long ? `${Math.floor(total / 3600)}:${String(minutes).padStart(2, "0")}:${tail}` : `${Math.floor(total / 60)}:${tail}`;
 }

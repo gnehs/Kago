@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-const { playerKeyAction } = await import('../src/components/kago/player-keys.ts');
+const { formatClock, playerKeyAction } = await import('../../../packages/plugin-sdk/src/player.ts');
 
 // Stands in for an element: `closest` answers for the selectors the player asks about.
 const element = ({ button = false, menu = false } = {}) => ({
@@ -79,4 +79,19 @@ test('a focused music button keeps only Space and Enter', () => {
   for (const key of [' ', 'Enter']) assert.equal(playerKeyAction(press(key, onButton), AUDIO), null);
   assert.deepEqual(playerKeyAction(press('ArrowUp', onButton), AUDIO), { kind: 'volume', by: 0.1 });
   assert.deepEqual(playerKeyAction(press('ArrowDown', onButton), AUDIO), { kind: 'volume', by: -0.1 });
+});
+
+test('the clock reads minutes and seconds, with hours once the whole length reaches an hour', () => {
+  assert.equal(formatClock(12, false), '0:12');
+  assert.equal(formatClock(413.7, false), '6:53');
+  assert.equal(formatClock(3723, true), '1:02:03');
+  assert.equal(formatClock(59.9, true), '0:00:59');
+  assert.equal(formatClock(3599), '59:59');
+  assert.equal(formatClock(3600), '1:00:00');
+});
+
+test('a time that is not a time reads as zero', () => {
+  assert.equal(formatClock(-3, false), '0:00');
+  assert.equal(formatClock(Number.NaN, false), '0:00');
+  assert.equal(formatClock(Number.POSITIVE_INFINITY, false), '0:00');
 });
