@@ -102,7 +102,7 @@ function letGo(refs: FileRef[]) {
 }
 
 /** Copies or moves the sources into a folder, asking first about each name the folder already has. Resolves to the task, once there is one. */
-export function transferFiles(queryClient: QueryClient, type: "copy" | "move", sources: FileRef[], destination: FileRef, scope: string | null = null) {
+function transferFiles(queryClient: QueryClient, type: "copy" | "move", sources: FileRef[], destination: FileRef, scope: string | null = null) {
   return run(async () => {
     const placed = placeable(outermost(sources), destination);
     if (placed.length === 0) return;

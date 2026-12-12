@@ -19,10 +19,6 @@ export type ConvertPart = { kind: "converted" | "copied" | "failed" | "skipped";
 export const convertParts = (run: Pick<ConvertRun, "converted" | "copied" | "failed" | "skipped">): ConvertPart[] =>
   (["converted", "copied", "failed", "skipped"] as const).filter((kind) => run[kind] > 0).map((kind) => ({ kind, count: run[kind] }));
 
-/** The files of a run with the ones that failed first, since those are what anybody opens the list for; the rest stay in the order the server gave. */
-export const failedFirst = <T extends { status: string }>(files: readonly T[]): T[] =>
-  files.map((file, index) => ({ file, index })).sort((a, b) => Number(b.file.status === "failed") - Number(a.file.status === "failed") || a.index - b.index).map(({ file }) => file);
-
 /** The files of a run that passed the test, in the order the server gave them. */
 const only = <T extends { status: string }>(files: readonly T[], status: ConvertRunFile["status"]) => files.filter((file) => file.status === status);
 

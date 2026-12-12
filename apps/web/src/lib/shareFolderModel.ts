@@ -1,5 +1,5 @@
 import type { PublicShareInfo, ShareItem, ShareSortBy } from "@kago/contract";
-import { nfc, normalizeLogicalPath, parentPath } from "./paths.ts";
+import { nfc, normalizeLogicalPath } from "./paths.ts";
 
 /*
  * What the page a visitor lands on knows about a shared folder without asking anyone: where in it they are (kept in
@@ -37,8 +37,6 @@ export function crumbs(shareName: string, path: string): Crumb[] {
   const parts = path.split("/").filter(Boolean);
   return [{ label: shareName, path: "/" }, ...parts.map((part, index) => ({ label: nfc(part), path: `/${parts.slice(0, index + 1).join("/")}` }))];
 }
-
-export const parentFolder = parentPath;
 
 export type Layout = "grid" | "list";
 
