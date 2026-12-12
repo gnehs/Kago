@@ -134,7 +134,10 @@ export class RootService {
     return this.getById(rootId);
   }
 
-  /** Forgets a remote location, with every rule, share and tag that pointed into it. The remote's own files are untouched. */
+  /**
+   * Forgets a remote location, with the permission rules, shares, favorites, shelf items, folder views and trash records
+   * that pointed into it. The remote's own files, its trash folder included, are untouched.
+   */
   deleteRemote(rootId: string): Root {
     const root = this.getById(rootId);
     if (root.provider === "local") throw new AppError(400, "This location is a local folder", "ROOT_NOT_REMOTE");
