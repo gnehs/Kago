@@ -19,13 +19,16 @@
 
 - **A desktop in the browser**: open several file windows at once and drag, resize or minimize them freely. Each window holds multiple tabs and has a folder tree on the left. There are three views (list, icons and columns), and the column view opens one level per column. The next time you sign in, your windows are where you left them. Right-click any picture you like to set it as the desktop background.
 - **Folders remember how they look**: the view and sort order belong to the folder, not the window, and can be applied to its subfolders. A folder you have never set up opens as icons when it holds mostly pictures and videos. These settings are stored in your account along with language, theme and motion, so they follow you to any browser.
+- **Favorites**: keep the folders you visit often at the top of the sidebar. Click one to go there, or drop files onto it.
 - **Shelf**: drop files from all over the place onto the Shelf first, then copy, move or compress them to the destination in one go, without switching back and forth between folders.
 - **Live video transcoding**: HEVC, AC3, mkv and rmvb that the browser can't play directly are turned into a playable stream on the fly, and you can lower the quality by hand to save bandwidth. HDR video is delivered as HDR or converted to SDR depending on your display. NVIDIA and Intel / AMD integrated GPU acceleration are supported.
 - **Subtitles and audio tracks**: `.ass` / `.srt` / `.sup` / `.idx` files named after the video, subtitles embedded in an mkv (including Blu-ray and DVD image subtitles) and extra audio tracks are all listed automatically, and the subtitle in your language is loaded for you. ASS styling and positioning are rendered in full.
 - **Video player**: the window follows the video's aspect ratio, and you can go full screen, picture in picture, or play in a new tab. When a folder holds several videos, you can jump straight to the previous or next one.
-- **Share links**: downloadable, view-only, or a drop box that lets other people upload files to you. Every link can have an expiry date, a password and a download limit. The limit counts visitors, not requests: looking at the file and downloading it within 12 hours, from the same address and browser, count once.
+- **360° video and 3D scenes**: recordings from Insta360 (`.insv`) and DJI Osmo 360 (`.osv`) cameras play as 360° video you can look around in, and Gaussian splat scenes (`.ply`, `.sog`, `.splat`) open in a 3D viewer. Both come as plugins. 360° video needs Kago opened over HTTPS.
+- **Share links**: downloadable, view-only, or a drop box that lets other people upload files to you. Every link can have an expiry date, a password and a download limit. The limit counts visitors, not requests: looking at the file and downloading it within 12 hours, from the same address and browser, count once. A folder can be shared too: visitors browse it as thumbnails or a list and open its files, and a download link also lets them take one file or the whole folder as a zip.
 - **Multiple users and permissions**: users and groups, with View or Edit permission for each location. A location is shared whole, so what should stay private goes in a location of its own. Everything that happens is kept in the audit log.
 - **Background tasks**: copying, moving, compressing and extracting all run on the server and carry on after you close the browser. Compressing lets you pick how hard to squeeze and set a password (AES-256 or ZipCrypto); extracting a locked zip first tries the passwords saved in Settings, and only asks when none opens it.
+- **Zip previews**: open a zip to look through its folders and files without extracting it, then extract it where it is in one click.
 - **Uploads of any size**: drop files or whole folders to upload them. They are streamed straight to disk, with progress, speed and time remaining.
 - **Remote locations**: folders on SMB, SFTP, WebDAV and FTP can be added as locations and browsed, played and shared just like local ones. The container needs no extra privileges.
 - **Sync**: sync folders between locations, by hand or on a schedule.
@@ -317,8 +320,10 @@ Before sending a change:
 pnpm typecheck
 pnpm lint
 pnpm build
-pnpm test:smoke
+pnpm test
 ```
+
+`pnpm test` runs the `test:*` scripts of every package under `apps/`, `packages/` and `plugins/`, so a new suite needs no change at the root. It skips only `test:remote`, which needs rclone and a real remote. It fails when a test file belongs to no `test:*` script.
 
 To build the image yourself:
 
