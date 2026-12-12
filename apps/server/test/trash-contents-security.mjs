@@ -19,7 +19,7 @@ import { StorageService } from "../src/services/storage.service.ts";
 import { TaskService } from "../src/services/task.service.ts";
 import { RcloneClient, rcloneSocketPath } from "../src/storage/rclone-client.ts";
 import { RemoteStorage } from "../src/storage/remote-storage.ts";
-import { client, testEnv, waitFor, waitTask } from "./helpers.mjs";
+import { client, setupAdmin, testEnv, waitFor, waitTask } from "./helpers.mjs";
 
 
 test("the Trash records what each item is, which action threw it away and whose it is, and what it lists stays within who may see it", async () => {
@@ -43,7 +43,7 @@ test("the Trash records what each item is, which action threw it away and whose 
   let member = client(app);
   try {
     await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" })).statusCode, 200);
+    await setupAdmin(admin, "Admin");
     const roots = Object.fromEntries((await admin.get("/api/roots")).json.map((root) => [root.slug, root]));
     const created = await admin.post("/api/users", { email: "member@example.test", password: "fake-member-password-123", displayName: "Member", role: "USER" });
     assert.equal(created.statusCode, 200);

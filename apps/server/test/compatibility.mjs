@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { buildApp } from "../src/app.ts";
 import { CompatibilityService } from "../src/services/compatibility.service.ts";
-import { client, testEnv } from "./helpers.mjs";
+import { client, setupAdmin, testEnv } from "./helpers.mjs";
 
 const ENCODERS = [
   " V....D libx264 H.264 encoder",
@@ -502,12 +502,7 @@ test("server diagnostics endpoint requires CSRF, authentication, and an administ
     const noSession = await app.inject({ method: "POST", url: "/api/compatibility/server", headers: { "x-kago-csrf": "1" } });
     assert.equal(noSession.statusCode, 401);
 
-    const setup = await admin.post("/api/auth/setup", {
-      email: "admin@example.test",
-      password: "fake-admin-password-123",
-      displayName: "Compatibility Admin"
-    });
-    assert.equal(setup.statusCode, 200);
+    await setupAdmin(admin, "Compatibility Admin");
     const created = await admin.post("/api/users", {
       email: "viewer@example.test",
       password: "fake-viewer-password-123",

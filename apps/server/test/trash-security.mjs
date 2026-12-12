@@ -4,8 +4,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import AdmZip from "adm-zip";
-import { buildApp } from "../dist/app.js";
-import { client, testEnv, waitTask } from "./helpers.mjs";
+import { startServer, waitTask } from "./helpers.mjs";
 
 test("a location's trash and its top can't be reached through copy, move, extract or a download", async () => {
   const baseDir = await mkdtemp(path.join(tmpdir(), "kago-trash-security."));
@@ -22,11 +21,8 @@ test("a location's trash and its top can't be reached through copy, move, extrac
   archive.addFile(".kago-trash/hidden.txt", Buffer.from("hidden canary"));
   archive.writeZip(path.join(family, "sneak.zip"));
 
-  const app = await buildApp(testEnv({ dataDir, appDataDir }));
-  const admin = client(app);
+  const { app, admin } = await startServer({ dataDir, appDataDir }, "Admin");
   try {
-    await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" })).statusCode, 200);
     const task = async (type, sources, destination, options) => {
       const created = await admin.post("/api/tasks", { type, sources, destination, ...(options ? { options } : {}) });
       return created.statusCode === 200 ? (await waitTask(admin, created.json.id)).status : created.statusCode;

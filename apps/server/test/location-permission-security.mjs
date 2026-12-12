@@ -5,16 +5,13 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
-import { client, testEnv, waitTask } from "./helpers.mjs";
+import { client, setupAdmin, startServer, testEnv, waitTask } from "./helpers.mjs";
 
 test("a rule covers a whole location, and a location without one cannot be reached", async () => {
   const fixture = await createFixture("kago-location-acl.");
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture);
 
   try {
-    await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Test Admin" })).statusCode, 200);
     const roots = Object.fromEntries((await admin.get("/api/roots")).json.map((root) => [root.slug, root]));
     const user = await admin.post("/api/users", { email: "member@example.test", password: "fake-user-password-123", displayName: "Member", role: "USER" });
     assert.equal(user.statusCode, 200);
@@ -159,7 +156,7 @@ test("an account that was a guest becomes a standard user, and no new one can be
   const fixture = await createFixture("kago-guest-role.");
   const dbPath = path.join(fixture.appDataDir, "app.db");
   const first = await buildApp(testEnv(fixture));
-  assert.equal((await client(first).post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Test Admin" })).statusCode, 200);
+  await setupAdmin(client(first));
   await first.close();
   const old = new DatabaseSync(dbPath);
   old.prepare("INSERT INTO users (id, email, password_hash, display_name, role, disabled, created_at, updated_at) VALUES ('user-guest', 'guest@example.test', 'x', 'Guest', 'GUEST', 0, 1, 1)").run();

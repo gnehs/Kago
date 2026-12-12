@@ -11,7 +11,7 @@ import { readIcon, ICON_MAX_BYTES } from "../src/lib/icon-image.ts";
 import { fetchPublic, isPublicAddress } from "../src/lib/public-fetch.ts";
 import { sanitizeSvg } from "../src/lib/svg-sanitize.ts";
 import { IconLibraryService } from "../src/services/icon-library.service.ts";
-import { client, testEnv } from "./helpers.mjs";
+import { client, setupAdmin, testEnv } from "./helpers.mjs";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
 const base64 = (data) => Buffer.from(data).toString("base64");
@@ -296,7 +296,7 @@ test("a shortcut is its maker's own unless an administrator shares it", async ()
 
   try {
     await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" })).statusCode, 200);
+    await setupAdmin(admin, "Admin");
     for (const [who, name] of [[alice, "alice"], [bob, "bob"]]) {
       assert.equal((await admin.post("/api/users", { email: `${name}@example.test`, password: `fake-${name}-password-123`, displayName: name, role: "USER" })).statusCode, 200);
       assert.equal((await who.post("/api/auth/login", { email: `${name}@example.test`, password: `fake-${name}-password-123` })).statusCode, 200);

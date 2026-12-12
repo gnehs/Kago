@@ -5,19 +5,15 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import test from "node:test";
 import AdmZip from "adm-zip";
-import { buildApp } from "../dist/app.js";
-import { client, testEnv, waitTask } from "./helpers.mjs";
+import { client, startServer, waitTask } from "./helpers.mjs";
 
 test("extract rejects a small stored archive with a forged huge size without writing it", async () => {
   const fixture = await createFixture("kago-zip-bomb.");
   const archivePath = path.join(fixture.dataDir, "photos", "public", "forged.zip");
   await writeFile(archivePath, storedZip("payload.bin", "x", 1_774_000_000));
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture);
 
   try {
-    await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Test Admin" })).statusCode, 200);
 
     const created = await admin.post("/api/tasks", {
       type: "extract",
@@ -36,12 +32,9 @@ test("extract rejects a small stored archive with a forged huge size without wri
 
 test("extract refuses an archive that would plant one of Kago's own names, in any case", async () => {
   const fixture = await createFixture("kago-zip-reserved.");
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture);
 
   try {
-    await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Test Admin" })).statusCode, 200);
     for (const [index, planted] of [".kago-replace-x/old/notes.txt", "inner/.KAGO-Upload-x"].entries()) {
       const archive = new AdmZip();
       archive.addFile("ok.txt", Buffer.from("ok"));
@@ -66,12 +59,9 @@ test("background ZIPs leave symlinks out and stop serving an artifact once its l
   await writeFile(path.join(publicDir, "visible.txt"), "visible canary");
   await writeFile(path.join(publicDir, "inner", "deep.txt"), "deep canary");
   await symlink(path.join(publicDir, "visible.txt"), path.join(publicDir, "visible-link.txt"));
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture);
 
   try {
-    await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Test Admin" })).statusCode, 200);
     const root = (await admin.get("/api/roots")).json.find((item) => item.slug === "photos");
     const user = await admin.post("/api/users", { email: "zip-user@example.test", password: "fake-user-password-123", displayName: "Zip User", role: "USER" });
     assert.equal(user.statusCode, 200);
@@ -108,12 +98,9 @@ test("an archive lists its entries without being extracted, and a file that is n
   archive.addFile("top.bin", Buffer.alloc(2048, 7));
   await writeFile(path.join(publicDir, "bundle.zip"), archive.toBuffer());
   await writeFile(path.join(publicDir, "fake.zip"), "not a zip at all");
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture);
 
   try {
-    await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Test Admin" })).statusCode, 200);
     const listed = await admin.get("/api/fs/archive?rootSlug=photos&path=/public/bundle.zip");
     assert.equal(listed.statusCode, 200);
     assert.equal(listed.json.truncated, false);

@@ -6,7 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
-import { client, testEnv } from "./helpers.mjs";
+import { client, setupAdmin, testEnv } from "./helpers.mjs";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const CANARIES = ["outside canary", "sibling canary", "trash canary"];
@@ -320,7 +320,7 @@ function share(api, sharePath, mode, extra = {}) {
 }
 
 async function setup(admin) {
-  assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" })).statusCode, 200);
+  await setupAdmin(admin, "Admin");
 }
 
 async function addUser(app, admin, root, name) {

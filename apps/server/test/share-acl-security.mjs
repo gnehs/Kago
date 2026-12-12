@@ -5,20 +5,13 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
-import { client, testEnv } from "./helpers.mjs";
+import { client, setupAdmin, startServer, testEnv } from "./helpers.mjs";
 
 test("share links stay within what their creator may currently do in the location", async () => {
   const fixture = await createFixture();
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture, "Security Test Admin");
 
   try {
-    await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", {
-      email: "admin@example.test",
-      password: "fake-admin-password-123",
-      displayName: "Security Test Admin"
-    })).statusCode, 200);
 
     const root = (await admin.get("/api/roots")).json[0];
     const ownerResponse = await admin.post("/api/users", {
@@ -132,12 +125,9 @@ test("share links stay within what their creator may currently do in the locatio
 
 test("a share password opens the link for twelve hours, and only until the password changes", async (t) => {
   const fixture = await createFixture();
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture, "Admin");
 
   try {
-    await app.ready();
-    await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" });
     const share = await admin.post("/api/shares", { rootSlug: "photos", path: "/shared/readable.txt", mode: "download", password: "fake-share-password" });
     assert.equal(share.statusCode, 200);
     const token = share.json.token;
@@ -178,7 +168,7 @@ test("a share's link can be copied again by whoever manages it, and given a new 
 
   try {
     await app.ready();
-    await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" });
+    await setupAdmin(admin, "Admin");
     const root = (await admin.get("/api/roots")).json[0];
     const userIds = {};
     for (const [name, browser] of [["owner", owner], ["other", other]]) {

@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
 
 /** A browser against an injected app: it keeps its cookies and sends the CSRF header on every change. */
@@ -53,6 +54,28 @@ function multipartPayload(boundary, fields) {
 /** The environment every suite hands `buildApp`: its own folders, a fixed secret, no port. */
 export function testEnv(fixture, overrides = {}) {
   return { port: 0, dataDir: fixture.dataDir, appDataDir: fixture.appDataDir, sessionSecret: "kago-test-session-secret", ...overrides };
+}
+
+/** Creates the first account, which is the administrator, and signs `api` in as it. */
+export async function setupAdmin(api, displayName = "Test Admin") {
+  const response = await api.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName });
+  assert.equal(response.statusCode, 200);
+  return response;
+}
+
+/** Builds the compiled app over `fixture` and signs an administrator in; the app is closed again if that fails. */
+export async function startServer(fixture, displayName) {
+  const { buildApp } = await import("../dist/app.js");
+  const app = await buildApp(testEnv(fixture));
+  try {
+    await app.ready();
+    const admin = client(app);
+    await setupAdmin(admin, displayName);
+    return { app, admin };
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
 }
 
 export async function waitTask(api, taskId) {

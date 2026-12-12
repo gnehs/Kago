@@ -6,7 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
-import { client, testEnv, waitTask as waitForTask } from "./helpers.mjs";
+import { client, setupAdmin, testEnv, waitTask as waitForTask } from "./helpers.mjs";
 
 // Every sync runs through rclone, and every conversion through ffmpeg, which a development machine may not have.
 const rcloneInstalled = spawnSync("rclone", ["version"]).status === 0;
@@ -28,7 +28,7 @@ async function server(t) {
     await rm(baseDir, { recursive: true, force: true });
   });
   const api = client(app);
-  assert.equal((await api.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" })).statusCode, 200);
+  await setupAdmin(api, "Admin");
   const runsOf = (jobId) => store.prepare("SELECT id, status FROM tasks WHERE job_id = ? ORDER BY created_at, rowid").all(jobId);
   const waitTask = (taskId) => waitForTask(api, taskId);
   /** A run of the job that waits, as one paused by hand does, so that the job stays busy for as long as the test needs. */

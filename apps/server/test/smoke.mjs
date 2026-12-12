@@ -15,25 +15,16 @@ import { loadEnv } from "../dist/config/env.js";
 import { MediaService } from "../dist/services/media.service.js";
 import { Transcoder } from "../dist/services/transcoder.js";
 import { publicError } from "../dist/lib/errors.js";
-import { client, testEnv, waitFor, waitTask } from "./helpers.mjs";
+import { client, setupAdmin, startServer, testEnv, waitFor, waitTask } from "./helpers.mjs";
 
 // Every sync runs through rclone, which a development machine may not have.
 const rcloneInstalled = spawnSync("rclone", ["version"]).status === 0;
 
 test("minimum file-manager demo flow", async () => {
   const fixture = await createFixture("kago-smoke-demo.");
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture, "Smoke Admin");
 
   try {
-    await app.ready();
-
-    const setup = await admin.post("/api/auth/setup", {
-      email: "admin@example.test",
-      password: "fake-admin-password-123",
-      displayName: "Smoke Admin"
-    });
-    assert.equal(setup.statusCode, 200);
 
     // Folders directly under the data dir are mounted as roots by default.
     const roots = await admin.get("/api/roots");
@@ -632,11 +623,7 @@ test("security boundaries reject unsafe requests", async () => {
     assert.equal(escapedPath.statusCode, 403);
     assert.equal(JSON.parse(escapedPath.payload).code, "CSRF_REQUIRED");
 
-    assert.equal((await admin.post("/api/auth/setup", {
-      email: "admin@example.test",
-      password: "fake-admin-password-123",
-      displayName: "Smoke Admin"
-    })).statusCode, 200);
+    await setupAdmin(admin, "Smoke Admin");
     // Folders directly under the data dir are mounted as roots by default.
     const roots = await admin.get("/api/roots");
     assert.deepEqual(roots.json.map((item) => item.slug), ["photos"]);
@@ -756,11 +743,7 @@ test("production startup creates a persisted session secret and rejects recursiv
     const admin = client(app);
     try {
       await app.ready();
-      assert.equal((await admin.post("/api/auth/setup", {
-        email: "admin@example.test",
-        password: "fake-admin-password-123",
-        displayName: "Smoke Admin"
-      })).statusCode, 200);
+      await setupAdmin(admin, "Smoke Admin");
       // Roots cannot be added by hand; new folders under the data dir show up on their own.
       assert.equal((await admin.post("/api/roots", { slug: "manual", name: "Manual" })).statusCode, 404);
       await mkdir(path.join(fixture.dataDir, "相片"));
@@ -786,12 +769,9 @@ test("production startup creates a persisted session secret and rejects recursiv
 
 test("running tasks can be cancelled and ended ones cleared", async () => {
   const fixture = await createFixture("kago-smoke-tasks.");
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture, "Smoke Admin");
 
   try {
-    await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Smoke Admin" })).statusCode, 200);
 
     await writeFile(path.join(fixture.dataDir, "photos", "public", "相片.txt"), "unicode");
     // Zips are written as they download, not ahead by a task.
@@ -914,12 +894,9 @@ test("running tasks can be cancelled and ended ones cleared", async () => {
 
 test("compress tasks take a compression level and a password", async () => {
   const fixture = await createFixture("kago-smoke-compress.");
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture, "Smoke Admin");
 
   try {
-    await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Smoke Admin" })).statusCode, 200);
     const text = "kago ".repeat(20_000);
     await writeFile(path.join(fixture.dataDir, "photos", "public", "long.txt"), text);
     const password = "fake-zip-password 密碼";
@@ -1021,12 +998,9 @@ test("compress tasks take a compression level and a password", async () => {
 
 test("folders and selections download as one archive written on the fly", async () => {
   const fixture = await createFixture("kago-smoke-zip.");
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture, "Smoke Admin");
 
   try {
-    await app.ready();
-    await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Smoke Admin" });
     await symlink(path.join(fixture.dataDir, "photos", "private", "secret.txt"), path.join(fixture.dataDir, "photos", "src", "link.txt"));
     await writeFile(path.join(fixture.dataDir, "photos", "src", "child", "名前.txt"), "x".repeat(100_000));
 
@@ -1065,7 +1039,7 @@ test("filenames are written in NFC while existing names keep their on-disk form"
 
   try {
     await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Smoke Admin" })).statusCode, 200);
+    await setupAdmin(admin, "Smoke Admin");
 
     // New names arrive decomposed (as macOS sends them) and land composed.
     const folder = await admin.post("/api/fs/mkdir", { rootSlug: "photos", path: "/public", name: nfd("ガイド") });
@@ -1188,12 +1162,9 @@ test("what the disk refuses is told apart from an unexpected error", { skip: pro
   const locked = path.join(fixture.dataDir, "photos", "public");
   const sealed = path.join(fixture.dataDir, "sealed");
   await mkdir(sealed);
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture, "Smoke Admin");
 
   try {
-    await app.ready();
-    assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Smoke Admin" })).statusCode, 200);
     await chmod(locked, 0o555);
     await chmod(sealed, 0o000);
 
@@ -1266,7 +1237,7 @@ test("what is thrown away on its own disk, or put back there, is renamed without
     await rm(fixture.baseDir, { recursive: true, force: true });
   });
   await app.ready();
-  assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" })).statusCode, 200);
+  await setupAdmin(admin, "Admin");
   const sources = [{ rootSlug: "photos", path: "/src" }];
   assert.deepEqual((await admin.post("/api/trash/cost", { sources })).json, { copyBytes: 0 });
   const trashed = await admin.post("/api/tasks", { type: "delete_to_trash", sources });
@@ -1295,7 +1266,7 @@ test("what is moved within one disk is renamed without being read through", { sk
     await rm(fixture.baseDir, { recursive: true, force: true });
   });
   await app.ready();
-  assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" })).statusCode, 200);
+  await setupAdmin(admin, "Admin");
   const created = await admin.post("/api/tasks", { type: "move", sources: [{ rootSlug: "photos", path: "/src" }], destination: { rootSlug: "photos", path: "/2026" } });
   const task = await waitTask(admin, created.json.id);
   // One thing was asked for, and it is one thing done: what it holds was never counted.
@@ -1313,7 +1284,7 @@ test("a delete for good counts every file and folder it removes", async (t) => {
     await rm(fixture.baseDir, { recursive: true, force: true });
   });
   await app.ready();
-  assert.equal((await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" })).statusCode, 200);
+  await setupAdmin(admin, "Admin");
   // A link is removed as itself: what it points at stays.
   await symlink(path.join(fixture.dataDir, "photos", "public"), path.join(fixture.dataDir, "photos", "src", "child", "link"));
   const created = await admin.post("/api/tasks", { type: "delete", sources: [{ rootSlug: "photos", path: "/src" }, { rootSlug: "photos", path: "/2026/demo.txt" }] });
@@ -1342,7 +1313,7 @@ test("a copy, and a conversion asked to, carries the tags of what it was made fr
 
   try {
     await app.ready();
-    await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Smoke Admin" });
+    await setupAdmin(admin, "Smoke Admin");
     const tagged = await admin.put("/api/fs/tags", { rootSlug: "photos", path: "/src", tags: red });
     if (tagged.statusCode !== 200) return t.skip("this disk keeps no tags");
     assert.equal((await admin.put("/api/fs/tags", { rootSlug: "photos", path: "/src/file.txt", tags: blue })).statusCode, 200);
@@ -1384,12 +1355,9 @@ test("videos are probed and transcoded to HLS on demand", {
   const clip = path.join(fixture.dataDir, "photos", "public", "clip.avi");
   const encoded = spawnSync("ffmpeg", ["-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=640x480:rate=24", "-f", "lavfi", "-i", "sine", "-t", "14", "-c:v", "mpeg4", "-c:a", "mp3", clip]);
   assert.equal(encoded.status, 0, String(encoded.stderr));
-  const app = await buildApp(testEnv(fixture));
-  const admin = client(app);
+  const { app, admin } = await startServer(fixture, "Smoke Admin");
 
   try {
-    await app.ready();
-    await admin.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Smoke Admin" });
 
     const info = await admin.get("/api/media/info?rootSlug=photos&path=/public/clip.avi");
     assert.equal(info.statusCode, 200);
