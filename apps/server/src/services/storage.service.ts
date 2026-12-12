@@ -5,7 +5,7 @@ import type { Readable } from "node:stream";
 import { promisify } from "node:util";
 import { AppError, errnoIs } from "../lib/errors.js";
 import { readFileTags, writeFileTags, type FileTag } from "../lib/file-tags.js";
-import { isSafeLogicalSegment, nfc, safeRelativeZipPath, sameName } from "../lib/filename.js";
+import { isSafeLogicalSegment, nfc, sameName } from "../lib/filename.js";
 import { isSystemFile } from "../lib/system-files.js";
 import type { ZipEntry } from "../lib/zip-stream.js";
 import { isRemote, type RemoteStorage } from "../storage/remote-storage.js";
@@ -22,6 +22,9 @@ export const localSource = (absolutePath: string, stat: { size: number; mtimeMs:
   mtimeMs: stat.mtimeMs,
   open: (range) => fs.createReadStream(absolutePath, range)
 });
+
+/** Something `walk` found: where it is under the folder walked, by its names as stored. A folder holds 0 bytes. */
+export type WalkedEntry = { path: string; directory: boolean; size: number; mtimeMs: number };
 
 /** An entry of an archive of what a location holds, with the path in the location it is read from. */
 export type SourcedZipEntry = ZipEntry & { logicalPath: string };
@@ -106,38 +109,49 @@ export class StorageService {
   }
 
   /**
+   * Everything under a folder, parents before what they hold, one at a time as it is found. Never follows a symlink,
+   * leaves out what is neither a file nor a folder, and never goes into the trash; `skip` passes over a name and
+   * all it holds. On disk each folder is read in name order, and what has gone by the time it is looked at is not
+   * in it. A remote answers for the whole folder at once.
+   */
+  async *walk(folder: SafePath, skip: (name: string) => boolean = () => false): AsyncGenerator<WalkedEntry> {
+    if (isRemote(folder.root)) {
+      for (const entry of await this.remote.walk(folder.root, folder.logicalPath)) {
+        if (!entry.path.split("/").some(skip)) yield { path: entry.path, directory: entry.directory, size: entry.size, mtimeMs: entry.mtimeMs };
+      }
+      return;
+    }
+    async function* visit(absolutePath: string, relative: string): AsyncGenerator<WalkedEntry> {
+      for (const name of (await fsp.readdir(absolutePath)).sort()) {
+        const inside = relative ? `${relative}/${name}` : name;
+        // The trash is at the top of the location, so only what is directly in the folder walked can be it.
+        if (skip(name) || (!relative && isLocalTrash(path.posix.join(folder.logicalPath, name)))) continue;
+        const stat = await fsp.lstat(path.join(absolutePath, name)).catch(() => null);
+        if (!stat?.isFile() && !stat?.isDirectory()) continue;
+        yield { path: inside, directory: stat.isDirectory(), size: stat.isDirectory() ? 0 : stat.size, mtimeMs: stat.mtimeMs };
+        if (stat.isDirectory()) yield* visit(path.join(absolutePath, name), inside);
+      }
+    }
+    yield* visit(folder.absolutePath, "");
+  }
+
+  /**
    * A file or a folder and everything in it, as entries of an archive under `name`, each read only when the archive
    * comes to it. Symlinks, and anything whose name would climb out of the folder it is unpacked into, are left out;
    * `listedOnly` leaves out as well what a folder's listing does not show.
    */
   async *zipEntries(safe: SafePath, name: string, listedOnly = false): AsyncGenerator<SourcedZipEntry> {
-    const shown = (segment: string) => !listedOnly || !isSystemFile(nfc(segment));
-    if (isRemote(safe.root)) {
-      const stat = await this.stat(safe);
-      const open = (logicalPath: string) => () => this.remote.open(safe.root, logicalPath);
-      yield { name, logicalPath: safe.logicalPath, open: open(safe.logicalPath), directory: stat.isDirectory(), size: stat.isDirectory() ? 0 : stat.size, mtime: stat.mtime };
-      if (!stat.isDirectory()) return;
-      for (const entry of await this.remote.walk(safe.root, safe.logicalPath)) {
-        // A name another system reads a separator in would climb out of the folder it is unpacked into.
-        const segments = safeRelativeZipPath(entry.path);
-        if (!segments || !segments.every(shown)) continue;
-        const logicalPath = path.posix.join(safe.logicalPath, entry.path);
-        yield { name: `${name}/${nfc(entry.path)}`, logicalPath, open: open(logicalPath), directory: entry.directory, size: entry.size, mtime: new Date(entry.mtimeMs) };
-      }
-      return;
+    const remote = isRemote(safe.root);
+    const stat = remote ? await this.stat(safe) : await fsp.lstat(safe.absolutePath);
+    if (!stat.isFile() && !stat.isDirectory()) return;
+    const open = (relative: string) => () => (remote ? this.remote.open(safe.root, path.posix.join(safe.logicalPath, relative)) : openLocalFile(path.join(safe.absolutePath, relative)));
+    yield { name, logicalPath: safe.logicalPath, open: open(""), directory: stat.isDirectory(), size: stat.isDirectory() ? 0 : stat.size, mtime: new Date(stat.mtimeMs) };
+    if (!stat.isDirectory()) return;
+    // A name another system reads a separator in would climb out of the folder it is unpacked into.
+    const skip = (segment: string) => !isSafeLogicalSegment(segment) || (listedOnly && isSystemFile(nfc(segment)));
+    for await (const entry of this.walk(safe, skip)) {
+      yield { name: `${name}/${nfc(entry.path)}`, logicalPath: path.posix.join(safe.logicalPath, entry.path), open: open(entry.path), directory: entry.directory, size: entry.size, mtime: new Date(entry.mtimeMs) };
     }
-    async function* walk(absolutePath: string, logicalPath: string, name: string): AsyncGenerator<SourcedZipEntry> {
-      const stat = await fsp.lstat(absolutePath);
-      if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) return;
-      yield { name, logicalPath, open: () => openLocalFile(absolutePath), directory: stat.isDirectory(), size: stat.isDirectory() ? 0 : stat.size, mtime: stat.mtime };
-      if (!stat.isDirectory()) return;
-      for (const child of (await fsp.readdir(absolutePath)).sort()) {
-        const childPath = path.posix.join(logicalPath, child);
-        if (!isSafeLogicalSegment(child) || !shown(child) || isLocalTrash(childPath)) continue;
-        yield* walk(path.join(absolutePath, child), childPath, `${name}/${nfc(child)}`);
-      }
-    }
-    yield* walk(safe.absolutePath, safe.logicalPath, name);
   }
 }
 

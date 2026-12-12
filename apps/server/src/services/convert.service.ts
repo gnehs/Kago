@@ -19,7 +19,7 @@ import { isRemote } from "../storage/remote-storage.js";
 import type { AuditService } from "./audit.service.js";
 import { sharesAreFixed, type PathService, type SafePath } from "./path.service.js";
 import type { PermissionService } from "./permission.service.js";
-import type { FileStat, StorageService } from "./storage.service.js";
+import type { FileStat, StorageService, WalkedEntry } from "./storage.service.js";
 import type { TaskHandle } from "./task-progress.js";
 import type { Actor, FileRef, FileTask } from "./types.js";
 
@@ -82,8 +82,6 @@ export const remuxInputSchema = z.object({
 });
 
 export type RemuxInputSpec = z.infer<typeof remuxInputSchema>;
-
-type Walked = { rel: string; size: number; mtimeMs: number; directory: boolean };
 
 /** Names in a folder that are already spoken for, compared the way a disk that does not mind the case would. */
 const nameKey = (name: string) => nfc(name).toLowerCase();
@@ -258,13 +256,13 @@ export class ConvertService {
     const found = await this.pendingFiles(job.id, input, destination, spec, job.options, job.retryFailed ?? false);
     // The run's own record of the file, with what it measured before and after, and for one that failed or was passed over, why.
     const record = this.db.prepare("INSERT INTO convert_run_files (task_id, path, status, size_in, size_out, error_code, error_detail, skip_reason) SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM convert_runs WHERE task_id = ?)");
-    const skip = (file: Walked, reason: ConvertSkipReason) => {
+    const skip = (file: WalkedEntry, reason: ConvertSkipReason) => {
       counts.skipped += 1;
-      record.run(taskId, file.rel, "skipped", file.size, null, null, null, reason, taskId);
+      record.run(taskId, file.path, "skipped", file.size, null, null, null, reason, taskId);
     };
-    const work: Walked[] = [];
+    const work: WalkedEntry[] = [];
     for (const file of found.pending) {
-      if (this.isBusy(input.root.slug, path.posix.join(input.logicalPath, file.rel), busy)) skip(file, "busy");
+      if (this.isBusy(input.root.slug, path.posix.join(input.logicalPath, file.path), busy)) skip(file, "busy");
       else if (Date.now() - file.mtimeMs <= SETTLE_MS) skip(file, "too_new");
       else work.push(file);
     }
@@ -272,7 +270,7 @@ export class ConvertService {
     handle.totals(work.length, work.reduce((sum, file) => sum + file.size, 0));
     const folders = new Map<string, { folder: SafePath; taken: Set<string> }>();
     for (const file of work) {
-      const logical = path.posix.join(input.logicalPath, file.rel);
+      const logical = path.posix.join(input.logicalPath, file.path);
       // Something began writing here since the run started; the next look brings it across once that is done.
       if (this.isBusy(input.root.slug, logical, this.busyPlaces())) {
         skip(file, "busy");
@@ -284,7 +282,7 @@ export class ConvertService {
       try {
         const safe = await this.paths.resolveExisting(input.root.slug, logical);
         const stat = await this.storage.stat(safe);
-        const dir = path.posix.dirname(file.rel) === "." ? "" : path.posix.dirname(file.rel);
+        const dir = path.posix.dirname(file.path) === "." ? "" : path.posix.dirname(file.path);
         let target = folders.get(dir);
         if (!target) {
           const folder = await this.ensureFolder(destination, dir);
@@ -310,13 +308,13 @@ export class ConvertService {
         }
         if (made.copied) counts.copied += 1;
         else counts.converted += 1;
-        record.run(taskId, file.rel, made.copied ? "copied" : "converted", stat.size, made.size, null, null, null, taskId);
+        record.run(taskId, file.path, made.copied ? "copied" : "converted", stat.size, made.size, null, null, null, taskId);
       } catch (error) {
         if (error instanceof ConvertStopped) throw error;
         counts.failed += 1;
         const failure = failureOf(error);
         // The run's record is also what keeps a watched folder from trying it again at every look; see `failedFiles`.
-        record.run(taskId, file.rel, "failed", file.size, null, failure.code, stage === "original" ? afterFailure(failure, job.options.after) : failure.detail, null, taskId);
+        record.run(taskId, file.path, "failed", file.size, null, failure.code, stage === "original" ? afterFailure(failure, job.options.after) : failure.detail, null, taskId);
         logger.warn("auto-convert could not bring a file across", { jobId: job.id, path: logical, error: error instanceof Error ? error.message : String(error) });
       }
       handle.files(1);
@@ -328,9 +326,9 @@ export class ConvertService {
     const input = await this.folder(job.input);
     const { pending } = await this.pendingFiles(job.id, input, await this.folder(job.destination), job.spec, job.options, false);
     const busy = this.busyPlaces();
-    const ready = pending.filter((file) => Date.now() - file.mtimeMs > SETTLE_MS && seen.get(file.rel) === file.size && !this.isBusy(input.root.slug, path.posix.join(input.logicalPath, file.rel), busy)).length;
+    const ready = pending.filter((file) => Date.now() - file.mtimeMs > SETTLE_MS && seen.get(file.path) === file.size && !this.isBusy(input.root.slug, path.posix.join(input.logicalPath, file.path), busy)).length;
     seen.clear();
-    for (const file of pending) seen.set(file.rel, file.size);
+    for (const file of pending) seen.set(file.path, file.size);
     return ready;
   }
 
@@ -339,7 +337,7 @@ export class ConvertService {
    * a file is, once the folder it mirrors into holds its conversion, or the file itself where that was kept or copied.
    * `failedBefore` are the ones left out because this has tried them and they have not changed since.
    */
-  private async pendingFiles(jobId: string, input: SafePath, destination: SafePath, spec: ConvertSpec, options: ConvertJobOptions, retryFailed: boolean): Promise<{ pending: Walked[]; failedBefore: Walked[] }> {
+  private async pendingFiles(jobId: string, input: SafePath, destination: SafePath, spec: ConvertSpec, options: ConvertJobOptions, retryFailed: boolean): Promise<{ pending: WalkedEntry[]; failedBefore: WalkedEntry[] }> {
     const there = new Map<string, Promise<Set<string>>>();
     const namesThere = (dir: string) => {
       let names = there.get(dir);
@@ -353,14 +351,14 @@ export class ConvertService {
       return names;
     };
     const failed = retryFailed ? new Map<string, number>() : this.failedFiles(jobId);
-    const pending: Walked[] = [];
-    const failedBefore: Walked[] = [];
+    const pending: WalkedEntry[] = [];
+    const failedBefore: WalkedEntry[] = [];
     for (const file of await this.walk(input)) {
-      const name = path.posix.basename(file.rel);
+      const name = path.posix.basename(file.path);
       if (file.directory || !(options.copyOthers || jobConverts(name, spec.format, options.extensions))) continue;
-      const names = await namesThere(path.posix.dirname(file.rel) === "." ? "" : path.posix.dirname(file.rel));
+      const names = await namesThere(path.posix.dirname(file.path) === "." ? "" : path.posix.dirname(file.path));
       if (names.has(nameKey(name)) || names.has(nameKey(outputName(name, spec.format)))) continue;
-      if (failed.get(file.rel) === file.size) failedBefore.push(file);
+      if (failed.get(file.path) === file.size) failedBefore.push(file);
       else pending.push(file);
     }
     return { pending, failedBefore };
@@ -389,12 +387,12 @@ export class ConvertService {
     const to = await this.writableFolder(actor, toRef);
     const folders = (await this.walk(from)).filter((entry) => entry.directory);
     if (folders.length > MAX_STRUCTURE_FOLDERS) throw new AppError(413, "This folder has too many folders in it to copy its structure", "CONVERT_STRUCTURE_TOO_LARGE");
-    const before = new Set((await this.walk(to)).filter((entry) => entry.directory).map((entry) => nameKey(entry.rel)));
+    const before = new Set((await this.walk(to)).filter((entry) => entry.directory).map((entry) => nameKey(entry.path)));
     let created = 0;
     // Parents come before what they hold, so each is there by the time its children are made.
     for (const entry of folders) {
-      if (before.has(nameKey(entry.rel))) continue;
-      await this.ensureFolder(to, entry.rel);
+      if (before.has(nameKey(entry.path))) continue;
+      await this.ensureFolder(to, entry.path);
       created += 1;
     }
     this.audit.write({ actorType: "user", actorId: actor.id, action: "convert_structure", rootId: to.root.id, path: to.logicalPath, target: { from: { rootSlug: from.root.slug, path: from.logicalPath }, created }, result: "success" });
@@ -402,27 +400,9 @@ export class ConvertService {
   }
 
   /** Everything under a folder, parents first, by its path from there. Hidden and system entries are passed over, with all they hold. */
-  private async walk(folder: SafePath): Promise<Walked[]> {
-    const hidden = (rel: string) => rel.split("/").some((segment) => segment.startsWith(".") || isSystemFile(segment));
-    if (isRemote(folder.root)) {
-      return (await this.storage.remote.walk(folder.root, folder.logicalPath)).filter((entry) => !hidden(entry.path)).map((entry) => ({ rel: entry.path, size: entry.size, mtimeMs: entry.mtimeMs, directory: entry.directory }));
-    }
-    const found: Walked[] = [];
-    const visit = async (absolute: string, rel: string): Promise<void> => {
-      const entries = (await fsp.readdir(absolute, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1));
-      for (const entry of entries) {
-        const child = rel ? `${rel}/${entry.name}` : entry.name;
-        if (hidden(entry.name) || entry.isSymbolicLink()) continue;
-        if (entry.isDirectory()) {
-          found.push({ rel: child, size: 0, mtimeMs: 0, directory: true });
-          await visit(path.join(absolute, entry.name), child);
-        } else if (entry.isFile()) {
-          const stat = await fsp.stat(path.join(absolute, entry.name)).catch(() => null);
-          if (stat) found.push({ rel: child, size: stat.size, mtimeMs: stat.mtimeMs, directory: false });
-        }
-      }
-    };
-    await visit(folder.absolutePath, "");
+  private async walk(folder: SafePath): Promise<WalkedEntry[]> {
+    const found: WalkedEntry[] = [];
+    for await (const entry of this.storage.walk(folder, (name) => name.startsWith(".") || isSystemFile(name))) found.push(entry);
     return found;
   }
 
