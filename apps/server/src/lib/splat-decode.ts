@@ -186,7 +186,8 @@ type SogMeta = {
   sh0: (Bounds | { codebook: number[] }) & { files: string[] };
 };
 
-async function entryBytes(zip: yauzl.ZipFile, entry: yauzl.Entry, limit: number): Promise<Buffer | null> {
+/** An entry unpacked whole, or null where it says it unpacks to more than `limit`. */
+export async function entryBytes(zip: yauzl.ZipFile, entry: yauzl.Entry, limit: number): Promise<Buffer | null> {
   if (entry.uncompressedSize > limit) return null;
   const chunks: Buffer[] = [];
   for await (const chunk of await zip.openReadStreamPromise(entry)) chunks.push(chunk as Buffer);
