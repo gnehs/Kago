@@ -14,6 +14,7 @@ import { followTask } from "@/features/tasks/taskToast";
 import { isMusicFile } from "@/lib/format";
 import { extensionOf, nfc, stemOf } from "@/lib/paths";
 import { run } from "@/lib/run";
+import { byName } from "@/lib/sort";
 import { languageLabel } from "@/lib/subtitles";
 import type { FileItem, MediaInfo } from "@/types/kago";
 import { t } from "@/lib/i18n";
@@ -126,7 +127,7 @@ function TrackEditor({ request, onClose }: { request: EditorRequest; onClose: ()
       .filter((item) => item.kind === "file" && item.path !== request.item.path && !used.has(item.path))
       .map((item) => ({ item, kind: SUBTITLE_FILES.has(extensionOf(item.name)) ? ("subtitle" as const) : isMusicFile(item) || ["mka", "ac3", "dts", "eac3"].includes(extensionOf(item.name)) ? ("audio" as const) : null }))
       .filter((candidate): candidate is { item: FileItem; kind: "audio" | "subtitle" } => candidate.kind !== null)
-      .sort((a, b) => Number(nfc(b.item.name).startsWith(base)) - Number(nfc(a.item.name).startsWith(base)) || a.item.name.localeCompare(b.item.name));
+      .sort((a, b) => Number(nfc(b.item.name).startsWith(base)) - Number(nfc(a.item.name).startsWith(base)) || byName.compare(a.item.name, b.item.name));
   }, [request, tracks, base]);
 
   const patch = (key: string, change: Partial<Track>) => setTracks((current) => (current ?? []).map((track) => (track.key === key ? { ...track, ...change } : track)));

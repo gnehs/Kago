@@ -3,7 +3,7 @@ import { CalendarDays, Check, ChevronDown, UserRound } from "lucide-react";
 import { KagoMenuCheckItem, KagoDropdownMenu, KagoMenuSeparator } from "@/components/kago/menu";
 import { KagoPopover } from "@/components/kago/popover";
 import { Input } from "@/components/ui/input";
-import { personName } from "@/lib/peopleModel";
+import { byPerson, personName } from "@/lib/peopleModel";
 import { cn } from "@/lib/utils";
 import { ANY_DATE, type DateRange } from "@/lib/auditModel";
 import type { UserAccount } from "@/types/kago";
@@ -11,7 +11,7 @@ import { t } from "@/lib/i18n";
 
 /** Whose events to read: everyone, the server itself, visitors through share links, or one person. `actor` is "" for everyone. */
 export function PersonFilter({ actor, users, onChange }: { actor: string; users: readonly UserAccount[]; onChange: (actor: string) => void }) {
-  const sorted = [...users].sort((a, b) => personName(a).localeCompare(personName(b), undefined, { numeric: true }));
+  const sorted = [...users].sort(byPerson);
   const chosen = actor === "" ? t("Everyone") : actor === "system" ? t("System") : actor === "share_link" ? t("Share link visitors") : (users.find((user) => user.id === actor) ? personName(users.find((user) => user.id === actor)!) : t("A deleted user"));
   return (
     <KagoDropdownMenu

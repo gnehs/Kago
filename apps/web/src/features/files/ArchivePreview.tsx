@@ -7,9 +7,10 @@ import { FileIcon } from "@/components/kago/file-icon";
 import { KagoIconButton } from "@/components/kago/icon-button";
 import { KagoStatusBar } from "@/components/kago/status-bar";
 import { errorMessage, formatDate, formatSize } from "@/lib/format";
-import { locale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { parentPath } from "@/lib/paths";
 import { run } from "@/lib/run";
+import { byName } from "@/lib/sort";
 import { cn } from "@/lib/utils";
 import type { PreviewWindow } from "@/stores/workspace";
 import type { ArchiveEntry } from "@/types/kago";
@@ -18,8 +19,6 @@ import { PreviewFailure, PreviewWindowFrame, usePreviewFile } from "./PreviewWin
 
 /** A file or folder as one folder of the archive shows it. */
 type ArchiveNode = { name: string; path: string; folder: boolean; size: number; mtime: number | null; locked: boolean };
-
-const byName = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
 
 /** Groups the flat entries by the folder each lies in, making up the folders a zip names only through the paths under them. */
 function folderTree(entries: ArchiveEntry[]) {

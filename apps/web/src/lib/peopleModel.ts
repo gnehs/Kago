@@ -1,4 +1,5 @@
 import type { Group, PermissionRule, UserAccount } from "../types/kago";
+import { byName } from "./sort.ts";
 
 /*
  * What the Users and Groups pages know about people without asking anyone: which section a user is listed under, which
@@ -12,7 +13,8 @@ type Named = Pick<UserAccount, "email" | "display_name">;
 /** What a person is called in a list: their name, or their address where they have not given one. */
 export const personName = (person: Named) => (person.display_name || person.email).normalize("NFC");
 
-const byName = (a: Named, b: Named) => personName(a).localeCompare(personName(b), undefined, { numeric: true });
+/** People in the order a list shows them: by what they are called, numbers as numbers. */
+export const byPerson = (a: Named, b: Named) => byName.compare(personName(a), personName(b));
 
 const needleOf = (query: string) => query.trim().normalize("NFC").toLowerCase();
 const matches = (needle: string, ...texts: string[]) => !needle || texts.some((text) => text.normalize("NFC").toLowerCase().includes(needle));
@@ -27,12 +29,12 @@ export const sectionOfUser = (user: Pick<UserAccount, "role" | "disabled">): Use
 export function arrangeUsers(users: readonly UserAccount[], query: string): Array<{ section: UserSection; users: UserAccount[] }> {
   const needle = needleOf(query);
   const sections: Record<UserSection, UserAccount[]> = { admins: [], users: [], disabled: [] };
-  for (const user of [...users].sort(byName)) if (matchesPerson(needle, user)) sections[sectionOfUser(user)].push(user);
+  for (const user of [...users].sort(byPerson)) if (matchesPerson(needle, user)) sections[sectionOfUser(user)].push(user);
   return (["admins", "users", "disabled"] as const).filter((section) => sections[section].length > 0).map((section) => ({ section, users: sections[section] }));
 }
 
 /** The groups a user is in, by name. */
-export const groupsOf = (userId: string, groups: readonly Group[]): Group[] => groups.filter((group) => group.members.some((member) => member.id === userId)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+export const groupsOf = (userId: string, groups: readonly Group[]): Group[] => groups.filter((group) => group.members.some((member) => member.id === userId)).sort((a, b) => byName.compare(a.name, b.name));
 
 /** The chips for a user's groups: all of them when there are two, otherwise the first and how many more there are. */
 export function groupChips<T>(groups: readonly T[], limit = 2): { shown: T[]; rest: T[] } {
@@ -52,13 +54,13 @@ export const isLastAdmin = (users: readonly Pick<UserAccount, "id" | "role" | "d
 /** The groups a search finds: by the name of the group or of one of its members, by name. */
 export function filterGroups(groups: readonly Group[], query: string): Group[] {
   const needle = needleOf(query);
-  return groups.filter((group) => matches(needle, group.name) || group.members.some((member) => matchesPerson(needle, member))).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return groups.filter((group) => matches(needle, group.name) || group.members.some((member) => matchesPerson(needle, member))).sort((a, b) => byName.compare(a.name, b.name));
 }
 
 /** The members a search leaves showing: all of them where it found the group itself, only the ones it matched where it found the group by them. */
 export function visibleMembers(group: Group, query: string): Group["members"] {
   const needle = needleOf(query);
-  const members = [...group.members].sort(byName);
+  const members = [...group.members].sort(byPerson);
   return matches(needle, group.name) ? members : members.filter((member) => matchesPerson(needle, member));
 }
 
@@ -76,8 +78,8 @@ export function accessOf(groupId: string, rules: readonly Pick<PermissionRule, "
     const name = rootName(rule.root_id);
     if (name !== null) access[rule.level].push(name);
   }
-  access.edit.sort((a, b) => a.localeCompare(b));
-  access.view.sort((a, b) => a.localeCompare(b));
+  access.edit.sort(byName.compare);
+  access.view.sort(byName.compare);
   return access;
 }
 
@@ -86,7 +88,7 @@ export function candidatesFor(users: readonly UserAccount[], group: Group, query
   const needle = needleOf(query);
   return users
     .filter((user) => !group.members.some((member) => member.id === user.id) && matchesPerson(needle, user))
-    .sort((a, b) => Number(a.disabled) - Number(b.disabled) || byName(a, b));
+    .sort((a, b) => Number(a.disabled) - Number(b.disabled) || byPerson(a, b));
 }
 
 /** How many members an opened group lists, and how many more each press adds: hundreds are not drawn at once. */

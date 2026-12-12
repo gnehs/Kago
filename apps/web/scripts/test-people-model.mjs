@@ -70,6 +70,12 @@ test('what a group can reach is the locations its rules name, edit and view apar
   assert.deepEqual(accessOf('nobody', rules, (id) => names[id] ?? null), { edit: [], view: [] });
 });
 
+test('locations a group reaches are listed as the file list sorts names, numbers as numbers', () => {
+  const disks = { r1: 'Disk 10', r2: 'disk 2', r3: 'Disk 1' };
+  const rules = Object.keys(disks).map((root_id) => rule({ root_id, level: 'edit' }));
+  assert.deepEqual(accessOf('g', rules, (id) => disks[id]).edit, ['Disk 1', 'disk 2', 'Disk 10']);
+});
+
 test('people to add are those not in the group, found by name or address, with those who are disabled last', () => {
   const inside = user({ display_name: 'Inside' });
   const off = user({ display_name: 'Aaa off', disabled: 1 });

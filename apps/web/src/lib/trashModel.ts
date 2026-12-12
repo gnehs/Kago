@@ -1,5 +1,6 @@
 import type { Root, TrashItem } from "../types/kago";
 import { daysAgo } from "./days.ts";
+import { byName } from "./sort.ts";
 
 /*
  * What the Trash window knows about its items without asking anyone: which were thrown away together, which day each
@@ -39,7 +40,7 @@ export function groupDeletions(items: readonly TrashItem[]): Deletion[] {
   return entries.map(({ key, items: members }) => ({
     key,
     // Everything of one deletion went in at the same moment, so its order is by name: the one that heads the card is the first one a person would look for.
-    items: [...members].sort((a, b) => trashName(a).localeCompare(trashName(b), undefined, { numeric: true })),
+    items: [...members].sort((a, b) => byName.compare(trashName(a), trashName(b))),
     deletedAt: Math.max(...members.map((item) => item.deleted_at)),
     group: members.length > 1
   }));

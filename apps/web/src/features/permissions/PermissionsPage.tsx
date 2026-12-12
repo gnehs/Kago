@@ -11,6 +11,7 @@ import { Select } from "@/components/ui/input";
 import { Card, Page, RowList } from "@/components/kago/page";
 import { arrangeUsers, groupsOf, personName } from "@/lib/peopleModel";
 import { run } from "@/lib/run";
+import { byName } from "@/lib/sort";
 import { cn } from "@/lib/utils";
 import type { PermissionRule, Root } from "@/types/kago";
 import { permissionLabel, type PermissionLevel } from "./permissionUtils";
@@ -74,7 +75,7 @@ export function PermissionsPage({ roots }: { roots: Root[] }) {
   }
 
   const groupRows: Principal[] = [...(groups.data ?? [])]
-    .sort((x, y) => x.name.localeCompare(y.name, undefined, { numeric: true }))
+    .sort((x, y) => byName.compare(x.name, y.name))
     .map((group) => ({ type: "group", id: group.id, name: group.name, members: group.members.length }));
   // The people come in the order the Users page lists them: administrators, users, and the accounts switched off last.
   const userRows: Principal[] = arrangeUsers(users.data ?? [], "").flatMap(({ users: list }) =>
