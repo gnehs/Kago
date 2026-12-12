@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ZoomIn, ZoomOut } from "lucide-react";
 import { create } from "zustand";
+import { pictureUrl } from "@/api/client";
 import { KagoDialog, KagoDialogActions } from "@/components/kago/dialog";
 import { KagoSlider } from "@/components/kago/slider";
 import { Button } from "@/components/ui/button";
-import { sourceOf } from "@/features/files/ImagePreview";
 import { t } from "@/lib/i18n";
 import { run } from "@/lib/run";
 import { cn } from "@/lib/utils";
@@ -219,7 +219,7 @@ function AvatarCropper({ request }: { request: AvatarRequest }) {
             <img
               alt=""
               draggable={false}
-              src={sourceOf(request.rootSlug, request.item)}
+              src={pictureUrl(request.rootSlug, request.item)}
               // A picture that is see-through in places is kept on white, so that is what it is shown on.
               className="pointer-events-none absolute max-w-none bg-white"
               style={picture ? { width: picture.width * scale, height: picture.height * scale, left: side / 2 - view.x * picture.width * scale, top: side / 2 - view.y * picture.height * scale } : { opacity: 0 }}

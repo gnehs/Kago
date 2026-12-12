@@ -1,8 +1,7 @@
 import { AudioLines, Captions, CaptionsOff, FileWarning, Info, ListVideo, X } from "lucide-react";
-import { byName } from "@/lib/sort";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, downloadUrl, previewUrl, thumbnailUrl } from "@/api/client";
-import { useFileList, useMediaInfo, useStoryboard, useSubtitles } from "@/api/hooks";
+import { useMediaInfo, useStoryboard, useSubtitles } from "@/api/hooks";
 import { Button } from "@/components/ui/button";
 import { KagoIconButton } from "@/components/kago/icon-button";
 import { KagoDropdownMenu, KagoMenuCheckItem, KagoMenuHeading, KagoMenuNote, KagoMenuSeparator } from "@/components/kago/menu";
@@ -25,7 +24,9 @@ import { createSeekPrewarmer } from "./seekPrewarm";
 import { readyStoryboard, storyboardSheets, timelinePicture } from "./storyboard";
 import { VideoPlaylist } from "./VideoPlaylist";
 import { PreviewWindowFrame } from "./PreviewWindowFrame";
+import { useSiblings } from "./useSiblings";
 
+const isVideoFile = (item: FileItem) => item.kind === "file" && isVideoType(item.type);
 const BITRATE_HINT: Record<number, string> = { 2160: "16 Mbps", 1440: "10 Mbps", 1080: "6 Mbps", 720: "3 Mbps", 480: "1.5 Mbps", 360: "0.8 Mbps" };
 const ENCODER_LABEL: Record<string, string> = { nvenc: "NVIDIA GPU", vaapi: "Intel / AMD GPU", "vaapi-cqp": "Intel / AMD GPU", videotoolbox: "Apple GPU", software: "CPU" };
 const SUBTITLE_FORMAT_LABEL: Record<SubtitleTrack["format"], string> = { ass: "ASS", srt: "SRT", pgs: "PGS", vobsub: "VobSub", dvb: "DVB", picture: "" };
@@ -79,9 +80,7 @@ export function VideoPreview({
   useEffect(() => {
     for (const url of sheets) new Image().src = url;
   }, [sheets]);
-  const folder = useFileList(rootSlug, parentPath(path), Boolean(onNavigate));
-  const videos = useMemo(() => (folder.data?.items ?? []).filter((item) => item.kind === "file" && isVideoType(item.type)).sort((a, b) => byName.compare(a.name, b.name)), [folder.data]);
-  const position = videos.findIndex((item) => item.path === path);
+  const { folder, list: videos, position, previous, next } = useSiblings(rootSlug, path, isVideoFile, Boolean(onNavigate));
   const neighbour = (item: FileItem | undefined) => (item && onNavigate ? { label: item.name, go: () => onNavigate(item) } : null);
   const mediaKey = `${rootSlug}\0${path}\0${mtime}`;
   const latestMedia = useRef(mediaKey);
@@ -497,8 +496,8 @@ export function VideoPreview({
         videoRef={videoRef}
         mediaKey={mediaKey}
         nowPlaying={nowPlaying}
-        previous={videos.length > 1 && position !== -1 ? neighbour(videos[position - 1]) : undefined}
-        next={videos.length > 1 && position !== -1 ? neighbour(videos[position + 1]) : undefined}
+        previous={videos.length > 1 && position !== -1 ? neighbour(previous) : undefined}
+        next={videos.length > 1 && position !== -1 ? neighbour(next) : undefined}
         fallbackDuration={media?.duration}
         hdr={hdr || (height === null && sourceHdr !== null && screenHdr)}
         notice={status === "preparing" ? t("Transcoding…") : null}

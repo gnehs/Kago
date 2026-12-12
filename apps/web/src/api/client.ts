@@ -1,7 +1,8 @@
 import type { FileTask as WireFileTask } from "@kago/contract";
 import { t } from "../lib/i18n";
 import { parseTask } from "../lib/taskModel";
-import type { FileTask } from "../types/kago";
+import { isImageType } from "../lib/format";
+import type { FileItem, FileTask } from "../types/kago";
 import { dismissToast, toast } from "../stores/toast";
 
 export class ApiError extends Error {
@@ -123,6 +124,9 @@ export const libraryIconUrl = (source: string, name: string) => `/api/app-icons/
 
 export const previewUrl = (rootSlug: string, path: string) =>
   `/api/fs/preview?${new URLSearchParams({ rootSlug, path }).toString()}`;
+
+/** Where a picture is read from: the file itself, or the JPEG the server makes of one the browser cannot decode. */
+export const pictureUrl = (rootSlug: string, item: FileItem) => (isImageType(item.type) ? previewUrl(rootSlug, item.path) : `${imageUrl(rootSlug, item.path)}&v=${Math.round(item.mtime)}`);
 
 /** A file's sound from `start` seconds in, re-encoded by the server into something every browser plays. */
 export const audioStreamUrl = (rootSlug: string, path: string, start: number) =>

@@ -1,7 +1,6 @@
 import { AudioLines, FileWarning, ListMusic, MicVocal, Volume2 } from "lucide-react";
-import { byName } from "@/lib/sort";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { audioStreamUrl, embeddedCoverUrl, previewUrl } from "@/api/client";
+import { audioStreamUrl, embeddedCoverUrl, pictureUrl, previewUrl } from "@/api/client";
 import { useFileList, useMediaInfo, useMediaInfos, useTextFile } from "@/api/hooks";
 import { KagoLoading } from "@/components/kago/empty-state";
 import { KagoIconButton } from "@/components/kago/icon-button";
@@ -9,7 +8,7 @@ import { KagoDropdownMenu, KagoMenuCheckItem, KagoMenuSeparator } from "@/compon
 import { PLAYER_CONTROL_CLASS, PlayerButton, PlayerSlider, PlayerTransport } from "@/components/kago/player";
 import { playerKeyAction } from "@/components/kago/player-keys";
 import { parseCue, type CueSheet } from "@/lib/cue";
-import { formatClock, isAudioType, isCueSheet, isMusicFile } from "@/lib/format";
+import { formatClock, isAudioType, isCueSheet, isMusicFile, isViewableImage } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { lyricIndexAt, parseLrc, type LyricLine } from "@/lib/lrc";
 import { extensionOf, nfc, parentPath, stemOf } from "@/lib/paths";
@@ -19,14 +18,13 @@ import { useFocused, useWorkspaceStore, type PreviewWindow } from "@/stores/work
 import type { FileItem, MediaInfo } from "@/types/kago";
 import { useAudioVisual, VISUAL_STYLES, type VisualStyle } from "./audioVisuals";
 import { useMediaSession } from "./useMediaSession";
-import { isViewableImage, sourceOf } from "./ImagePreview";
 import { PreviewFailure, PreviewWindowFrame, usePreviewFile } from "./PreviewWindowFrame";
+import { inNameOrder } from "./useSiblings";
 
 /** How far into a track "previous" still means the track before, rather than this one from the top. */
 const RESTART_AFTER = 3;
 /** The room the control bar takes at the bottom of the screen, in pixels. */
 const CONTROLS_HEIGHT = 78;
-// Numbered tracks sort as numbers, the way the file list shows them.
 const NO_FILES: FileItem[] = [];
 /** A folder with more music than this is listed by file name past it, rather than read file by file. */
 const MAX_TAGGED_FILES = 500;
@@ -91,7 +89,7 @@ function cueTracks(sheet: CueSheet, sheetItem: FileItem, files: FileItem[], open
 
 /** Without a cue sheet, the album is the folder: every file in it that plays, in the order the file list has them. */
 function folderTracks(files: FileItem[], opened: FileItem): Track[] {
-  const playable = files.filter(isPlayable).sort((a, b) => byName.compare(a.name, b.name));
+  const playable = inNameOrder(files, isPlayable);
   // The folder may not have been listed yet, and the file may have left it since.
   const list = playable.some((file) => file.path === opened.path) ? playable : [opened];
   return list.map((file, index) => ({ key: file.path, number: index + 1, title: nfc(stemOf(file.name)), performer: "", file, start: 0, end: null }));
@@ -250,7 +248,7 @@ export function AudioPreviewWindow({ window }: { window: PreviewWindow }) {
   const coverFailed = (key: string) => setBrokenCover((known) => (known.includes(key) ? known : [...known, key]));
   // The picture inside the file is this song's own; the one in the folder is the album's.
   const ownCover = file && info.data && info.data.cover !== null ? { key: `${file.path}#cover`, source: embeddedCoverUrl(rootSlug, file.path, file.mtime) } : null;
-  const folderCover = coverItem ? { key: coverItem.path, source: sourceOf(rootSlug, coverItem) } : null;
+  const folderCover = coverItem ? { key: coverItem.path, source: pictureUrl(rootSlug, coverItem) } : null;
   const coverChoice = [ownCover, folderCover].find((choice) => choice && !brokenCover.includes(choice.key)) ?? null;
   const cover = coverChoice?.source ?? null;
   const coverKey = coverChoice?.key ?? "";

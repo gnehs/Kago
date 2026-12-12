@@ -1,13 +1,13 @@
 import { FileQuestion } from "lucide-react";
 import { usePluginPreviewers } from "@/api/hooks";
 import { KagoLoading } from "@/components/kago/empty-state";
-import { formatSize, hasTextName, isCueSheet, isMusicFile, isSqliteFile, isTextFile, isVideoType, kindLabel, MAX_TEXT_BYTES, officeKind } from "@/lib/format";
+import { formatSize, hasTextName, isCueSheet, isMusicFile, isSqliteFile, isTextFile, isVideoType, isViewableImage, kindLabel, MAX_TEXT_BYTES, officeKind } from "@/lib/format";
 import { isArchive } from "@/lib/fileKind";
 import { extensionOf } from "@/lib/paths";
 import type { PreviewWindow } from "@/stores/workspace";
 import { ArchivePreviewWindow } from "./ArchivePreview";
 import { AudioPreviewWindow } from "./AudioPreview";
-import { ImagePreviewWindow, isViewableImage } from "./ImagePreview";
+import { ImagePreviewWindow } from "./ImagePreview";
 import { OfficePreviewWindow } from "./OfficePreview";
 import { PdfPreviewWindow } from "./PdfPreview";
 import { downloadPreview, PreviewFailure, PreviewWindowFrame } from "./PreviewWindowFrame";

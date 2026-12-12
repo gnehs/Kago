@@ -84,6 +84,8 @@ const RAW_EXTENSIONS = new Set("3fr arw cr2 cr3 crw dcr dng erf fff iiq k25 kdc 
 export const isRawName = (name: string) => RAW_EXTENSIONS.has(suffixOf(name));
 /** Pictures no browser decodes, which the server turns into JPEGs: HEIF from phones and cameras, and camera RAW. */
 export const isConvertedImage = (item: Pick<FileItem, "kind" | "name">) => item.kind === "file" && (HEIF_EXTENSIONS.has(suffixOf(item.name)) || isRawName(item.name));
+/** Pictures with a viewer: what the browser decodes, and what the server converts for it. */
+export const isViewableImage = (item: FileItem) => item.kind === "file" && (isImageType(item.type) || isConvertedImage(item));
 /** Anything that may carry shooting data. */
 export const isPicture = (item: Pick<FileItem, "kind" | "type" | "name">) => item.kind === "file" && (item.type.startsWith("image/") || isConvertedImage(item));
 export const isAudioType = (type: string) => AUDIO_TYPES.has(type);

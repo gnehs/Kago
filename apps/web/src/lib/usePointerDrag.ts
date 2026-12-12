@@ -32,7 +32,3 @@ export function isInteractiveTarget(target: EventTarget | null): boolean {
   // Element, not HTMLElement: the target is often the <svg> icon inside a button.
   return target instanceof Element && Boolean(target.closest("button, a, input, textarea, select, label, [role=tab]"));
 }
-
-export function isEditableTarget(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
-}

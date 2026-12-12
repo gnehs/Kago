@@ -1,26 +1,21 @@
 import { ChevronLeft, ChevronRight, ImageOff, Info, Scan, ZoomIn, ZoomOut } from "lucide-react";
-import { byName } from "@/lib/sort";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { imageUrl, previewUrl, thumbnailUrl } from "@/api/client";
-import { useFileList, useImageMetadata } from "@/api/hooks";
+import { pictureUrl, previewUrl, thumbnailUrl } from "@/api/client";
+import { useImageMetadata } from "@/api/hooks";
 import { Detail, DetailList, DetailSection } from "@/components/kago/details";
 import { KagoLoading, KagoSpinner } from "@/components/kago/empty-state";
 import { KagoIconButton } from "@/components/kago/icon-button";
-import { formatDate, formatSize, isConvertedImage, isImageType, kindLabel } from "@/lib/format";
-import { parentPath } from "@/lib/paths";
+import { formatDate, formatSize, isImageType, isViewableImage, kindLabel } from "@/lib/format";
 import { getImageInfoOpen, setImageInfoOpen } from "@/lib/prefs";
-import { isEditableTarget, isInteractiveTarget } from "@/lib/usePointerDrag";
+import { keyboardTaken } from "@/lib/keyboard";
+import { isInteractiveTarget } from "@/lib/usePointerDrag";
 import { activeWindowId, useWorkspaceStore, type PreviewWindow } from "@/stores/workspace";
 import type { FileItem } from "@/types/kago";
 import { KagoStatusBar } from "@/components/kago/status-bar";
 import { PhotoDetails } from "./Inspector";
 import { PreviewFailure, PreviewWindowFrame, previewVersion, usePreviewFile } from "./PreviewWindowFrame";
+import { useSiblings } from "./useSiblings";
 import { t } from "@/lib/i18n";
-
-/** Pictures with a viewer: what the browser decodes, and what the server converts for it. */
-export const isViewableImage = (item: FileItem) => item.kind === "file" && (isImageType(item.type) || isConvertedImage(item));
-
-// Numbered pictures sort as numbers, the way the file list shows them.
 
 type View = { z: number; x: number; y: number };
 type Size = { w: number; h: number };
@@ -43,8 +38,6 @@ const OVERSHOOT = { min: 0.5, max: 1.5 };
 const STEP = 1.5;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
-/** Where a picture is read from: the file itself, or the JPEG the server makes of one the browser cannot decode. */
-export const sourceOf = (rootSlug: string, item: FileItem) => (isImageType(item.type) ? previewUrl(rootSlug, item.path) : `${imageUrl(rootSlug, item.path)}&v=${Math.round(item.mtime)}`);
 
 /** A file smaller than this is there before a thumbnail of it would be. */
 const STAGED_BYTES = 1024 * 1024;
@@ -85,11 +78,7 @@ type GestureEvent = Event & { scale: number; clientX: number; clientY: number };
 export function ImagePreviewWindow({ window }: { window: PreviewWindow }) {
   const { rootSlug, item, download } = usePreviewFile(window);
   const store = useWorkspaceStore.getState;
-  const folder = useFileList(rootSlug, parentPath(item.path)).data;
-  const pictures = useMemo(() => (folder?.items ?? []).filter(isViewableImage).sort((a, b) => byName.compare(a.name, b.name)), [folder]);
-  const position = pictures.findIndex((entry) => entry.path === item.path);
-  const previous = position > 0 ? pictures[position - 1] : undefined;
-  const next = position >= 0 ? pictures[position + 1] : undefined;
+  const { list: pictures, position, previous, next } = useSiblings(rootSlug, item.path, isViewableImage);
 
   const stage = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<Size>({ w: 0, h: 0 });
@@ -410,8 +399,7 @@ export function ImagePreviewWindow({ window }: { window: PreviewWindow }) {
   function onKeyDown(event: KeyboardEvent) {
     const workspace = store();
     if (activeWindowId(workspace) !== window.id || window.minimized) return;
-    // Dialogs and menus own the keyboard while they are open.
-    if (document.querySelector("[role=dialog], [role=menu]") || isEditableTarget(event.target)) return;
+    if (keyboardTaken(event)) return;
     const mod = event.metaKey || event.ctrlKey;
     if (mod && event.key.toLowerCase() === "i") {
       event.preventDefault();
@@ -689,10 +677,10 @@ function Slide({
             <div className="relative shrink-0" style={{ width: frame.w, height: frame.h, ...imageStyle }}>
               {wantsSmall ? copy("small") : null}
               {wantsMedium ? copy("medium") : null}
-              {wantsFull ? <img ref={original} alt={entry.name} src={sourceOf(rootSlug, entry)} draggable={false} decoding="async" className={layer(shown === "full")} onLoad={onLoad} onError={() => setState("failed")} /> : null}
+              {wantsFull ? <img ref={original} alt={entry.name} src={pictureUrl(rootSlug, entry)} draggable={false} decoding="async" className={layer(shown === "full")} onLoad={onLoad} onError={() => setState("failed")} /> : null}
             </div>
           ) : (
-            <img alt={entry.name} src={sourceOf(rootSlug, entry)} draggable={false} decoding="async" className="relative max-h-full max-w-full object-contain" style={imageStyle} onLoad={onLoad} onError={() => setState("failed")} />
+            <img alt={entry.name} src={pictureUrl(rootSlug, entry)} draggable={false} decoding="async" className="relative max-h-full max-w-full object-contain" style={imageStyle} onLoad={onLoad} onError={() => setState("failed")} />
           )}
         </>
       )}

@@ -4,7 +4,7 @@ import { keys } from "@/api/keys";
 import { fileViews } from "@/features/files/fileLayout";
 import { pasteClipboard, renameFile, setClipboard, trashFiles } from "@/features/files/useFileActions";
 import { nfc, parentPath } from "@/lib/paths";
-import { isEditableTarget } from "@/lib/usePointerDrag";
+import { keyboardTaken } from "@/lib/keyboard";
 import { useClipboardStore } from "@/stores/clipboard";
 import { activeFileWindow, activeWindowId, requestCloseWindow, useWorkspaceStore } from "@/stores/workspace";
 
@@ -42,9 +42,7 @@ export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onO
         return;
       }
 
-      // Dialogs and menus own the keyboard while they are open.
-      if (document.querySelector("[role=dialog], [role=menu]")) return;
-      if (isEditableTarget(event.target)) return;
+      if (keyboardTaken(event)) return;
 
       const store = useWorkspaceStore.getState();
       const focused = activeWindowId(store);
