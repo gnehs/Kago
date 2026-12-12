@@ -18,12 +18,11 @@ import { accelFor, TONEMAPS, TRANSFER, type Accel, type Tonemap } from "../lib/v
 import type { MediaInfo, MediaTags, Storyboard, SubtitleList, SubtitleTrack } from "@kago/contract";
 import type { FsService } from "./fs.service.js";
 import { SEGMENT_SECONDS, Transcoder } from "./transcoder.js";
+import { fileRefSchema } from "../lib/file-ref.js";
 
 const execFileAsync = promisify(execFile);
 
-export const mediaSessionSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1),
+export const mediaSessionSchema = fileRefSchema.extend({
   height: z.number().int().min(144).max(4320),
   audioIndex: z.number().int().min(0).max(63).default(0),
   /** A picture subtitle to draw into the frames, numbered among the subtitle streams of the file it is in. */
@@ -37,15 +36,11 @@ export const mediaSessionSchema = z.object({
 });
 
 /** A 360° recording to stitch: the opened file, and the other half of it when its camera writes one file per lens. */
-export const mediaPanoramaSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1),
+export const mediaPanoramaSchema = fileRefSchema.extend({
   companionPath: z.string().min(1).nullable().default(null)
 });
 
-export const mediaStreamSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1),
+export const mediaStreamSchema = fileRefSchema.extend({
   index: z.coerce.number().int().min(0).max(255)
 });
 
@@ -55,9 +50,7 @@ export const mediaPrewarmSchema = z.object({
 }).strict();
 
 /** Where in a file a stream of its sound re-encoded as Opus should begin. */
-export const mediaAudioSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1),
+export const mediaAudioSchema = fileRefSchema.extend({
   start: z.coerce.number().min(0).max(1_000_000).default(0)
 });
 

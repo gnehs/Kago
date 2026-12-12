@@ -7,6 +7,7 @@ import { zipStream } from "../lib/zip-stream.js";
 import { fileTagsSchema, fsQuerySchema, mkdirSchema, renameManySchema, renameSchema, searchQuerySchema, sqliteRowsSchema, thumbnailQuerySchema, uploadConflictSchema, writeTextSchema, zipQuerySchema } from "../services/fs.service.js";
 import { abortOnClose, contentDisposition, isPlayable, sandboxContent, sendNdjson, sendUserFile } from "./respond.js";
 import { signedIn } from "./guards.js";
+import { fileRefSchema } from "../lib/file-ref.js";
 
 export const register = signedIn((app, s) => {
   app.get("/api/fs/list", async (request, reply) => {
@@ -130,9 +131,7 @@ export const register = signedIn((app, s) => {
 });
 
 
-const uploadRequestSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1),
+const uploadRequestSchema = fileRefSchema.extend({
   /** What to do with each file whose name the folder already has, by its name in NFC. A form field is text, so it comes as JSON. */
   conflicts: z
     .string()

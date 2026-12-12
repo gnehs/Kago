@@ -21,10 +21,9 @@ import type { StorageService } from "./storage.service.js";
 import type { Level, PermissionService } from "./permission.service.js";
 import type { Actor } from "./types.js";
 import type { EventPublisher } from "../ws/events.js";
+import { fileRefSchema } from "../lib/file-ref.js";
 
-export const shareSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1),
+export const shareSchema = fileRefSchema.extend({
   mode: z.enum(["view_only", "download", "upload_only"]),
   password: z.string().min(8).max(1024).optional(),
   expiresAt: z.number().int().optional(),

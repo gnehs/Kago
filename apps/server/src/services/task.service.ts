@@ -9,6 +9,7 @@ import type { Db } from "../db/db.js";
 import { row, rows } from "../db/db.js";
 import { ConvertStopped } from "../lib/convert.js";
 import { AppError, errnoIs, fileSystemRefusal } from "../lib/errors.js";
+import { fileRefSchema } from "../lib/file-ref.js";
 import { isSafeLogicalSegment, nfc, safeRelativeZipPath } from "../lib/filename.js";
 import { id, now } from "../lib/ids.js";
 import { logger } from "../lib/logger.js";
@@ -51,11 +52,6 @@ const heldStatuses = sqlStatuses(["running", "cancelling"]);
 /** A replacement begun before this was loaded belongs to a run that stopped; see `recoverReplaced`. */
 const LOADED_AT = Date.now();
 const finishedTaskMaxAgeSeconds = 7 * 24 * 60 * 60;
-
-const fileRefSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1)
-});
 
 /**
  * What a `copy` or `move` does with a source whose name the destination already has. `keep` puts it beside the one
@@ -104,7 +100,7 @@ type ExtractOptions = { password?: string; remember?: boolean };
 const maxPasswordProbes = 16;
 
 /** One end of a sync: a folder of a location. */
-export const syncEndpointSchema = z.object({ kind: z.literal("location"), rootSlug: z.string().min(1), path: z.string().min(1) });
+export const syncEndpointSchema = z.object({ kind: z.literal("location"), ...fileRefSchema.shape });
 
 export const syncOptionsSchema = z.object({
   /** `mirror` also removes from the destination what the source no longer has. */

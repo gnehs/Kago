@@ -24,14 +24,12 @@ import type { StorageService } from "./storage.service.js";
 import type { Actor } from "./types.js";
 import type { FileItem as ListedItem, FileMeta, FolderListing as Listing } from "@kago/contract";
 import type { EventPublisher, FsChanged } from "../ws/events.js";
+import { fileRefSchema } from "../lib/file-ref.js";
 
 /** Subtitles are read whole by the player; anything larger is not a text subtitle. */
 const MAX_SUBTITLE_BYTES = 16 * 1024 * 1024;
 
-export const fsQuerySchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1).default("/")
-});
+export const fsQuerySchema = fileRefSchema.extend({ path: z.string().min(1).default("/") });
 
 /** The picture to make a profile picture of, and the square of it to keep: without one, the middle. */
 export const searchQuerySchema = fsQuerySchema.extend({ q: z.string().trim().min(1).max(200) });
@@ -52,14 +50,11 @@ export const avatarSchema = fsQuerySchema.extend({
 export const thumbnailQuerySchema = fsQuerySchema.extend({ size: z.enum(["small", "medium"]).default("small") });
 
 /** One path or several: a repeated query parameter arrives as a list, a single one as a string. */
-export const zipQuerySchema = z.object({
-  rootSlug: z.string().min(1),
+export const zipQuerySchema = fileRefSchema.extend({
   path: z.union([z.string().min(1), z.array(z.string().min(1)).min(1).max(1000)]).transform((value) => (typeof value === "string" ? [value] : value))
 });
 
-export const mkdirSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1),
+export const mkdirSchema = fileRefSchema.extend({
   name: z.string().min(1).max(255).refine((value) => !value.includes("/") && value !== ".." && !value.includes("\0")),
   /** Where the name is taken, by a folder to go into, beside it under another name, or in place of a file. */
   conflict: z.enum(["merge", "keep", "replace"]).optional()
@@ -69,21 +64,16 @@ export const mkdirSchema = z.object({
 export const uploadConflictSchema = z.enum(["skip", "replace", "keep"]);
 export type UploadConflict = z.infer<typeof uploadConflictSchema>;
 
-export const renameSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1),
+export const renameSchema = fileRefSchema.extend({
   name: z.string().min(1).max(255).refine((value) => !value.includes("/") && value !== ".." && !value.includes("\0"))
 });
 
 /** Several entries of one location and the name each is to have. */
-export const renameManySchema = z.object({
-  rootSlug: z.string().min(1),
+export const renameManySchema = fileRefSchema.pick({ rootSlug: true }).extend({
   items: z.array(renameSchema.omit({ rootSlug: true })).min(1).max(1000)
 });
 
-export const fileTagsSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1),
+export const fileTagsSchema = fileRefSchema.extend({
   tags: z.array(fileTagSchema).max(100)
 });
 
@@ -112,9 +102,7 @@ const isVideoType = (type: string) => type.startsWith("video/") || type.startsWi
 /** The editor holds a file whole in the browser, and saves it whole. */
 export const MAX_TEXT_BYTES = 2 * 1024 * 1024;
 
-export const writeTextSchema = z.object({
-  rootSlug: z.string().min(1),
-  path: z.string().min(1),
+export const writeTextSchema = fileRefSchema.extend({
   content: z.string(),
   /** The mtime of the copy that was edited; the save is refused when the file has changed since. */
   mtime: z.number().optional()

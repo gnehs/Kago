@@ -2,6 +2,7 @@ import { z } from "zod";
 import { taskInputSchema, transferCheckSchema } from "../services/task.service.js";
 import { idParams } from "./schemas.js";
 import { signedIn } from "./guards.js";
+import { fileRefSchema } from "../lib/file-ref.js";
 
 export const register = signedIn((app, s) => {
   app.get("/api/tasks", async (request) => s.tasks.list(request.actor));
@@ -16,7 +17,7 @@ export const register = signedIn((app, s) => {
 
   app.get("/api/trash", async (request) => s.trash.list(request.actor));
   app.delete("/api/trash", async (request) => s.tasks.emptyTrash(request.actor));
-  app.post("/api/trash/cost", async (request) => s.trash.cost(request.actor, z.object({ sources: z.array(z.object({ rootSlug: z.string().min(1), path: z.string().min(1) })) }).parse(request.body).sources));
+  app.post("/api/trash/cost", async (request) => s.trash.cost(request.actor, z.object({ sources: z.array(fileRefSchema) }).parse(request.body).sources));
   app.post("/api/trash/:id/restore", async (request) => {
     const params = idParams.parse(request.params);
     return s.tasks.createRestoreTrash(request.actor, params.id);
@@ -29,7 +30,7 @@ export const register = signedIn((app, s) => {
   });
   app.post("/api/shelves/:id/items", async (request) => {
     const params = idParams.parse(request.params);
-    const body = z.object({ rootSlug: z.string(), path: z.string() }).parse(request.body);
+    const body = fileRefSchema.parse(request.body);
     return s.shelves.addItem(request.actor, params.id, body.rootSlug, body.path);
   });
   app.delete("/api/shelves/:id/items/:itemId", async (request) => {
@@ -42,7 +43,7 @@ export const register = signedIn((app, s) => {
     const params = idParams.parse(request.params);
     const body = z.object({
       type: z.enum(["copy", "move", "compress"]),
-      destination: z.object({ rootSlug: z.string(), path: z.string() }),
+      destination: fileRefSchema,
       options: taskInputSchema.shape.options
     }).parse(request.body);
     return s.tasks.create(actor, {

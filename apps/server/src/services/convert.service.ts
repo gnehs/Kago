@@ -10,6 +10,7 @@ import { usesHardware, convertArgs, convertSpecSchema, ConvertStopped, convertSu
 import { AppError, errnoIs } from "../lib/errors.js";
 import { failureOf, type Failure } from "../lib/failure.js";
 import { MEDIA_FORMATS } from "../lib/ffmpeg-input.js";
+import { fileRefSchema } from "../lib/file-ref.js";
 import { nfc } from "../lib/filename.js";
 import { id, now } from "../lib/ids.js";
 import { logger } from "../lib/logger.js";
@@ -20,8 +21,6 @@ import { sharesAreFixed, type PathService, type SafePath } from "./path.service.
 import type { PermissionService } from "./permission.service.js";
 import type { FileStat, StorageService } from "./storage.service.js";
 import type { Actor, FileRef, FileTask } from "./types.js";
-
-const fileRefSchema = z.object({ rootSlug: z.string().min(1), path: z.string().min(1) });
 
 /** How many files one conversion may be asked for at a time; a whole folder is what a job is for. */
 const MAX_SOURCES = 500;

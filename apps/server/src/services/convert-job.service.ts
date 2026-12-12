@@ -12,13 +12,12 @@ import { convertJobOptionsSchema } from "./convert.service.js";
 import type { TaskService } from "./task.service.js";
 import { jobIdOf, jobRunning, startJobRun } from "./job-run.js";
 import { type Actor, type FileRef, type FileTask } from "./types.js";
-
-const folderSchema = z.object({ rootSlug: z.string().min(1), path: z.string().min(1) });
+import { fileRefSchema } from "../lib/file-ref.js";
 
 export const convertJobSchema = z.object({
   name: z.string().trim().min(1).max(120),
-  input: folderSchema,
-  destination: folderSchema,
+  input: fileRefSchema,
+  destination: fileRefSchema,
   spec: convertSpecSchema,
   options: convertJobOptionsSchema.default({}),
   watch: z.boolean().default(true)
