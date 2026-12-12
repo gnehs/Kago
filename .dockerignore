@@ -10,8 +10,11 @@ packages/*/node_modules
 plugins/*/node_modules
 plugins/*/dist
 dist
-data
-app-data
+**/data
+**/app-data
+.claude
+.pnpm-store
+bench-results
 *.db
 *.sqlite
 *.sqlite3
