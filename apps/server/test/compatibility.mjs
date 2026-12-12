@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { buildApp } from "../src/app.ts";
 import { CompatibilityService } from "../src/services/compatibility.service.ts";
-import { testEnv } from "./helpers.mjs";
+import { client, testEnv } from "./helpers.mjs";
 
 const ENCODERS = [
   " V....D libx264 H.264 encoder",
@@ -522,7 +522,7 @@ test("server diagnostics endpoint requires CSRF, authentication, and an administ
     const response = await admin.post("/api/compatibility/server");
     assert.equal(response.statusCode, 200);
     assert.equal(response.headers["cache-control"], "no-store");
-    const report = response.json();
+    const report = response.json;
     assert.equal(Number.isNaN(Date.parse(report.checkedAt)), false);
     assert.deepEqual(Object.keys(report.ffmpeg).sort(), ["available", "version"]);
     assert.ok(report.checks.length >= 4);
@@ -552,26 +552,3 @@ async function createFixture() {
   return { baseDir, dataDir, appDataDir };
 }
 
-function client(app) {
-  let cookie = "";
-
-  async function request(method, url, body) {
-    const headers = { accept: "application/json", ...(cookie ? { cookie } : {}) };
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    if (payload !== undefined) headers["content-type"] = "application/json";
-    if (method !== "GET") headers["x-kago-csrf"] = "1";
-    const response = await app.inject({ method, url, headers, payload });
-    const setCookies = response.headers["set-cookie"];
-    for (const value of Array.isArray(setCookies) ? setCookies : setCookies ? [setCookies] : []) {
-      const pair = value.split(";", 1)[0];
-      if (!pair) continue;
-      const [name] = pair.split("=");
-      cookie = cookie.split("; ").filter((item) => item && !item.startsWith(`${name}=`)).concat(pair).join("; ");
-    }
-    return response;
-  }
-
-  return {
-    post: (url, body) => request("POST", url, body)
-  };
-}

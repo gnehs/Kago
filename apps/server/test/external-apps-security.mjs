@@ -11,7 +11,7 @@ import { readIcon, ICON_MAX_BYTES } from "../src/lib/icon-image.ts";
 import { fetchPublic, isPublicAddress } from "../src/lib/public-fetch.ts";
 import { sanitizeSvg } from "../src/lib/svg-sanitize.ts";
 import { IconLibraryService } from "../src/services/icon-library.service.ts";
-import { testEnv } from "./helpers.mjs";
+import { client, testEnv } from "./helpers.mjs";
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]);
 const base64 = (data) => Buffer.from(data).toString("base64");
@@ -509,36 +509,3 @@ async function createFixture() {
   return { baseDir, dataDir, appDataDir };
 }
 
-function client(app) {
-  let cookie = "";
-
-  return {
-    get: (url) => request("GET", url),
-    post: (url, body) => request("POST", url, body),
-    put: (url, body) => request("PUT", url, body),
-    delete: (url) => request("DELETE", url)
-  };
-
-  async function request(method, url, body) {
-    const headers = {
-      accept: "application/json",
-      ...(cookie ? { cookie } : {}),
-      ...(method === "GET" ? {} : { "x-kago-csrf": "1" })
-    };
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    if (payload !== undefined) headers["content-type"] = "application/json";
-    const response = await app.inject({ method, url, headers, payload });
-    const setCookies = response.headers["set-cookie"];
-    for (const setCookie of Array.isArray(setCookies) ? setCookies : setCookies ? [setCookies] : []) {
-      const pair = setCookie.split(";", 1)[0];
-      const [name] = pair.split("=");
-      cookie = cookie.split("; ").filter((value) => value && !value.startsWith(`${name}=`)).concat(pair).join("; ");
-    }
-    return {
-      statusCode: response.statusCode,
-      headers: response.headers,
-      json: String(response.headers["content-type"] ?? "").includes("application/json") && response.payload ? JSON.parse(response.payload) : null,
-      payload: response.payload
-    };
-  }
-}

@@ -5,7 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
-import { testEnv } from "./helpers.mjs";
+import { client, testEnv } from "./helpers.mjs";
 
 test("share links stay within what their creator may currently do in the location", async () => {
   const fixture = await createFixture();
@@ -292,38 +292,3 @@ async function createFixture() {
   return { baseDir, dataDir, appDataDir };
 }
 
-function client(app) {
-  let cookie = "";
-
-  return {
-    get: (url) => request("GET", url),
-    post: (url, body) => request("POST", url, body),
-    put: (url, body) => request("PUT", url, body),
-    patch: (url, body) => request("PATCH", url, body),
-    delete: (url) => request("DELETE", url),
-  };
-
-  async function request(method, url, body) {
-    const headers = {
-      accept: "application/json",
-      ...(cookie ? { cookie } : {}),
-      ...(method === "GET" ? {} : { "x-kago-csrf": "1" })
-    };
-    const payload = body === undefined ? undefined : JSON.stringify(body);
-    if (payload !== undefined) headers["content-type"] = "application/json";
-    const response = await app.inject({ method, url, headers, payload });
-    const setCookies = response.headers["set-cookie"];
-    for (const setCookie of Array.isArray(setCookies) ? setCookies : setCookies ? [setCookies] : []) {
-      const pair = setCookie.split(";", 1)[0];
-      const [name] = pair.split("=");
-      cookie = cookie.split("; ").filter((value) => value && !value.startsWith(`${name}=`)).concat(pair).join("; ");
-    }
-    return {
-      statusCode: response.statusCode,
-      json: String(response.headers["content-type"] ?? "").includes("application/json") && response.payload
-        ? JSON.parse(response.payload)
-        : null,
-      payload: response.payload
-    };
-  }
-}

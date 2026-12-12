@@ -15,7 +15,7 @@ import { loadEnv } from "../dist/config/env.js";
 import { MediaService } from "../dist/services/media.service.js";
 import { Transcoder } from "../dist/services/transcoder.js";
 import { publicError } from "../dist/lib/errors.js";
-import { testEnv } from "./helpers.mjs";
+import { client, testEnv, waitFor, waitTask } from "./helpers.mjs";
 
 // Every sync runs through rclone, which a development machine may not have.
 const rcloneInstalled = spawnSync("rclone", ["version"]).status === 0;
@@ -1803,94 +1803,6 @@ async function createFixture(prefix) {
   await writeFile(path.join(dataDir, "photos", "2026", "demo.txt"), "demo");
   await writeFile(path.join(dataDir, "photos", "src", "file.txt"), "demo");
   return { baseDir, dataDir, appDataDir };
-}
-
-function client(app) {
-  let cookie = "";
-
-  async function request(method, url, body, options = {}) {
-    const headers = {
-      accept: options.accept ?? "application/json",
-      ...(cookie ? { cookie } : {}),
-      ...options.headers
-    };
-    let payload;
-    if (body !== undefined) {
-      payload = typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body);
-      headers["content-type"] = options.contentType ?? "application/json";
-    }
-    if (method !== "GET") headers["x-kago-csrf"] = "1";
-    const response = await app.inject({ method, url, headers, payload });
-    captureCookies(response.headers["set-cookie"]);
-    return responseOf(response);
-  }
-
-  return {
-    get: (url, options) => request("GET", url, undefined, options),
-    post: (url, body, options) => request("POST", url, body, options),
-    patch: (url, body, options) => request("PATCH", url, body, options),
-    put: (url, body, options) => request("PUT", url, body, options),
-    delete: (url, options) => request("DELETE", url, undefined, options),
-    multipart: (url, fields) => {
-      const boundary = `kago-smoke-${Date.now()}`;
-      const payload = multipartPayload(boundary, fields);
-      return request("POST", url, payload, { contentType: `multipart/form-data; boundary=${boundary}` });
-    }
-  };
-
-  function captureCookies(values) {
-    const setCookies = Array.isArray(values) ? values : values ? [values] : [];
-    for (const value of setCookies) {
-      const pair = value.split(";", 1)[0];
-      if (!pair) continue;
-      const [name] = pair.split("=");
-      cookie = cookie.split("; ").filter((item) => item && !item.startsWith(`${name}=`)).concat(pair).join("; ");
-    }
-  }
-}
-
-function responseOf(response) {
-  const contentType = String(response.headers["content-type"] ?? "");
-  return {
-    statusCode: response.statusCode,
-    headers: response.headers,
-    payload: response.payload,
-    raw: response.rawPayload,
-    json: contentType.includes("application/json") && response.payload ? JSON.parse(response.payload) : null
-  };
-}
-
-function multipartPayload(boundary, fields) {
-  const chunks = [];
-  for (const [name, value] of Object.entries({ rootSlug: fields.rootSlug, path: fields.path })) {
-    chunks.push(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`);
-  }
-  chunks.push(
-    `--${boundary}\r\n` +
-    `Content-Disposition: form-data; name="file"; filename="${fields.filename}"\r\n` +
-    "Content-Type: text/plain\r\n\r\n" +
-    `${fields.content}\r\n`
-  );
-  chunks.push(`--${boundary}--\r\n`);
-  return Buffer.from(chunks.join(""), "utf8");
-}
-
-async function waitTask(api, taskId) {
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    const task = await api.get(`/api/tasks/${taskId}`);
-    if (["done", "failed", "cancelled", "interrupted"].includes(task.json.status)) return task.json;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-  throw new Error(`Task ${taskId} did not finish`);
-}
-
-async function waitFor(read, what) {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    const value = await read();
-    if (value) return value;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  throw new Error(`Gave up waiting for ${what}`);
 }
 
 function snapshotEnv(keys) {

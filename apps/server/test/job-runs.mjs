@@ -6,7 +6,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
-import { testEnv } from "./helpers.mjs";
+import { client, testEnv, waitTask as waitForTask } from "./helpers.mjs";
 
 // Every sync runs through rclone, and every conversion through ffmpeg, which a development machine may not have.
 const rcloneInstalled = spawnSync("rclone", ["version"]).status === 0;
@@ -27,25 +27,10 @@ async function server(t) {
     await app.close();
     await rm(baseDir, { recursive: true, force: true });
   });
-  let cookie = "";
-  const request = async (method, url, body) => {
-    const headers = { accept: "application/json", ...(cookie ? { cookie } : {}), ...(method === "GET" ? {} : { "x-kago-csrf": "1" }), ...(body ? { "content-type": "application/json" } : {}) };
-    const response = await app.inject({ method, url, headers, payload: body ? JSON.stringify(body) : undefined });
-    const set = response.headers["set-cookie"];
-    if (set) cookie = (Array.isArray(set) ? set : [set]).map((value) => value.split(";", 1)[0]).join("; ");
-    return { statusCode: response.statusCode, json: response.payload ? JSON.parse(response.payload) : null };
-  };
-  const api = { get: (url) => request("GET", url), post: (url, body) => request("POST", url, body), delete: (url) => request("DELETE", url) };
+  const api = client(app);
   assert.equal((await api.post("/api/auth/setup", { email: "admin@example.test", password: "fake-admin-password-123", displayName: "Admin" })).statusCode, 200);
   const runsOf = (jobId) => store.prepare("SELECT id, status FROM tasks WHERE job_id = ? ORDER BY created_at, rowid").all(jobId);
-  const waitTask = async (taskId) => {
-    for (let attempt = 0; attempt < 200; attempt += 1) {
-      const task = (await api.get(`/api/tasks/${taskId}`)).json;
-      if (["done", "failed", "cancelled", "interrupted"].includes(task.status)) return task;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    throw new Error(`Task ${taskId} did not finish`);
-  };
+  const waitTask = (taskId) => waitForTask(api, taskId);
   /** A run of the job that waits, as one paused by hand does, so that the job stays busy for as long as the test needs. */
   const waitingRun = (jobId, type) => {
     const id = `task_waiting_${jobId}`;

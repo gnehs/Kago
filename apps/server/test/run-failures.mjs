@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { buildApp } from "../dist/app.js";
 import { trimDetail } from "../dist/lib/failure.js";
-import { testEnv } from "./helpers.mjs";
+import { client, testEnv, waitTask as waitForTask } from "./helpers.mjs";
 
 const ffmpegInstalled = spawnSync("ffmpeg", ["-version"]).status === 0;
 const rcloneInstalled = spawnSync("rclone", ["version"]).status === 0;
@@ -19,25 +19,10 @@ async function open(baseDir, setup) {
   const appDataDir = path.join(baseDir, "app-data");
   const app = await buildApp(testEnv({ dataDir, appDataDir }));
   await app.ready();
-  let cookie = "";
-  const request = async (method, url, body) => {
-    const headers = { accept: "application/json", ...(cookie ? { cookie } : {}), ...(method === "GET" ? {} : { "x-kago-csrf": "1" }), ...(body ? { "content-type": "application/json" } : {}) };
-    const response = await app.inject({ method, url, headers, payload: body ? JSON.stringify(body) : undefined });
-    const set = response.headers["set-cookie"];
-    if (set) cookie = (Array.isArray(set) ? set : [set]).map((value) => value.split(";", 1)[0]).join("; ");
-    return { statusCode: response.statusCode, json: response.payload ? JSON.parse(response.payload) : null };
-  };
-  const api = { get: (url) => request("GET", url), post: (url, body) => request("POST", url, body) };
+  const api = client(app);
   const signedIn = (await api.post(setup ? "/api/auth/setup" : "/api/auth/login", setup ? { ...credentials, displayName: "Admin" } : credentials)).statusCode;
   assert.equal(signedIn, 200);
-  const waitTask = async (taskId) => {
-    for (let attempt = 0; attempt < 400; attempt += 1) {
-      const task = (await api.get(`/api/tasks/${taskId}`)).json;
-      if (["done", "failed", "cancelled", "interrupted"].includes(task.status)) return task;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    throw new Error(`Task ${taskId} did not finish`);
-  };
+  const waitTask = (taskId) => waitForTask(api, taskId);
   return { app, api, waitTask, dbPath: path.join(appDataDir, "app.db") };
 }
 
