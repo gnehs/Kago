@@ -123,13 +123,15 @@ docker run -d \
   trash/            本機位置放不了自己的 .kago-trash 時的垃圾桶
   thumbnails/
   previews/
-  temp/             zip 下載、轉檔暫存
+  storyboards/      影片時間軸的預覽圖
+  temp/             轉檔暫存、遠端檔案的快取
   logs/
   ssh/              Kago 自己的 SSH 金鑰，用來登入 SFTP 位置
   rclone/
   app-icons/        應用程式捷徑的圖示
   avatars/
   wallpapers/
+  plugins/          另外安裝的外掛（見 §42-2）
 ```
 
 container 以 root 啟動，調整好 `/app-data` 的擁有者後降權成 `PUID:PGID` 執行（沿用 linuxserver.io 的慣例）。`/data` 不會被 chown。
@@ -165,10 +167,8 @@ Kago container
   │   ├─ copy
   │   ├─ move
   │   ├─ compress
-  │   ├─ download-zip
   │   ├─ extract
-  │   ├─ sync
-  │   └─ thumbnail
+  │   └─ sync
   ├─ Task worker：removal（worker thread）
   │   ├─ delete-to-trash
   │   ├─ delete
@@ -228,6 +228,8 @@ kago/
           tags/
           trash/
           sync/
+          convert/
+          plugins/         外掛的預覽視窗
           apps/
           auth/
           admin/
@@ -240,11 +242,14 @@ kago/
     server/
       src/
         main.ts
-        app.ts             所有 HTTP 路由都在這裡
+        app.ts             建立 server、CSRF 檢查、WebSocket 與靜態檔，再註冊 http/ 的路由
         recover.ts         管理員進不來時在主機上執行的救援指令
+
+        http/              HTTP 路由，依領域分檔（auth、admin、roots、fs、media、tasks、shares……）
 
         config/
           env.ts
+          threadpool.ts
 
         db/
           db.ts            開啟資料庫與升級舊資料
@@ -258,10 +263,20 @@ kago/
           root.service.ts
           storage.service.ts
           fs.service.ts
+          trash.service.ts
           media.service.ts
+          transcoder.ts      播放用的 HLS 轉檔
           image.service.ts
-          task.service.ts
+          task.service.ts    各種任務的執行方式
+          task-kinds.ts      每種任務排進哪條佇列、由哪個方法執行
+          task-queue.ts      tasks 表：排隊、領取、暫停、取消、清除
+          task-progress.ts   執行中任務的進度與取消
+          task-status.ts     任務狀態之間的轉換
           sync.service.ts
+          convert.service.ts
+          convert-job.service.ts
+          compatibility.service.ts
+          plugin.service.ts
           shelf.service.ts
           share.service.ts
           audit.service.ts
@@ -285,9 +300,15 @@ kago/
         lib/
 
       test/
-```
 
-各種任務沒有各自的 job 檔案，都實作在 `task.service.ts`，由 task worker 執行。
+  packages/
+    contract/              前後端共用的型別
+    plugin-sdk/            外掛用的 SDK（見 §42-2）
+
+  plugins/
+    video-360/
+    splat-viewer/
+```
 
 ## 8. URL 路由規則
 
@@ -942,12 +963,10 @@ Workspace state 的真實來源仍是後端 SQLite。
 
 ```txt
 單一檔案：GET /api/fs/download
-資料夾或多個項目：打包成一個 zip
-  即時串流：GET /api/fs/download-zip
-  或建立 download_zip task，完成後從 GET /api/tasks/:id/download 取回
+資料夾或多個項目：GET /api/fs/download-zip，邊讀邊串流成一個 zip
 ```
 
-zip 成品放在 `/app-data/temp/downloads`，不寫進使用者的資料夾，一天內沒有人取走就刪除。
+zip 裡的檔案不壓縮（store），下載速度跟著磁碟而不是 CPU；按下下載就開始，不先在伺服器上打包，也不留暫存檔。
 
 後續可做：
 
@@ -1014,7 +1033,7 @@ backup
 新增、修改、移除遠端位置（儲存前可以先測試連線）
 ```
 
-移除遠端位置只移除 Kago 裡的紀錄，檔案留在原處；指向它的分享連結、權限規則與標籤會一併移除。
+移除遠端位置只移除 Kago 裡的紀錄，檔案留在原處；指向它的分享連結、權限規則、中轉區項目、喜好位置、資料夾檢視方式與垃圾桶紀錄會一併移除。
 
 位置在介面上與在分享、權限裡不分本機與遠端，某種位置才有的東西（標籤只在本機與 SMB 位置）在其他位置不出現。
 
@@ -1574,6 +1593,10 @@ CREATE TABLE tasks (
   started_at INTEGER,
   finished_at INTEGER,
   cleared INTEGER NOT NULL DEFAULT 0,
+  pace_fps REAL,
+  pace_height INTEGER,
+  phase TEXT,
+  job_id TEXT,
   FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
 );
 
@@ -1587,29 +1610,38 @@ CREATE TABLE task_reports (
   changes_json TEXT NOT NULL,
   FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
 );
+
+CREATE TABLE task_failures (
+  task_id TEXT PRIMARY KEY,
+  code TEXT NOT NULL,
+  detail TEXT,
+  FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+);
 ```
 
-Task types：
+Task types（`packages/contract` 的 `TaskType`）：
 
 ```txt
 copy
 move
-compress
-download_zip
-extract
-sync
 delete_to_trash
 delete
 restore_trash
-thumbnail
+empty_trash
+compress
+extract
+sync
+convert
+remux
 ```
 
-Task statuses：
+Task statuses（`TaskStatus`）：
 
 ```txt
 queued
-running
 paused
+running
+cancelling    執行中被取消，等 worker 停下
 done
 failed
 cancelled
@@ -1618,7 +1650,9 @@ interrupted
 
 `cleared` 為 1 的任務已經從任務清單清掉，只因為某筆同步工作還要從它讀上次的結果才留著。
 
-`task_reports` 是任務留下的報告：同步做了什麼，或試跑會做什麼。
+`phase` 是執行中的任務還數不出進度時在做什麼：`counting` 是正在算要做多少，這時的總數是目前找到的；`preparing` 是正在取得要處理的檔案。`pace_fps` 與 `pace_height` 是轉檔目前的速度與輸出高度。`job_id` 是這個任務屬於哪一筆同步或自動轉檔工作。
+
+`task_reports` 是任務留下的報告：同步做了什麼，或試跑會做什麼。`task_failures` 是同步或轉檔整次失敗的原因（見 §42、§42-1）。
 
 ### shelves
 
@@ -1760,6 +1794,9 @@ CREATE TABLE sync_runs (
   scheduled INTEGER NOT NULL DEFAULT 0,
   bytes INTEGER NOT NULL DEFAULT 0,
   summary_json TEXT,
+  began_at INTEGER,
+  error_code TEXT,
+  error_detail TEXT,
   FOREIGN KEY (job_id) REFERENCES sync_jobs(id) ON DELETE CASCADE
 );
 
@@ -1788,20 +1825,39 @@ CREATE TABLE convert_jobs (
   FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE CASCADE
 );
 
-CREATE TABLE convert_job_files (
+CREATE TABLE convert_runs (
+  task_id TEXT PRIMARY KEY,
   job_id TEXT NOT NULL,
-  path TEXT NOT NULL,
-  size INTEGER NOT NULL,
-  mtime_ms INTEGER NOT NULL,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER,
   status TEXT NOT NULL,
-  output TEXT,
-  done_at INTEGER NOT NULL,
-  PRIMARY KEY (job_id, path),
+  error_message TEXT,
+  scheduled INTEGER NOT NULL DEFAULT 0,
+  bytes INTEGER NOT NULL DEFAULT 0,
+  converted INTEGER NOT NULL DEFAULT 0,
+  copied INTEGER NOT NULL DEFAULT 0,
+  failed INTEGER NOT NULL DEFAULT 0,
+  skipped INTEGER NOT NULL DEFAULT 0,
+  began_at INTEGER,
+  error_code TEXT,
+  error_detail TEXT,
   FOREIGN KEY (job_id) REFERENCES convert_jobs(id) ON DELETE CASCADE
+);
+
+CREATE TABLE convert_run_files (
+  task_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  status TEXT NOT NULL,
+  size_in INTEGER NOT NULL,
+  size_out INTEGER,
+  error_code TEXT,
+  error_detail TEXT,
+  skip_reason TEXT,
+  FOREIGN KEY (task_id) REFERENCES convert_runs(task_id) ON DELETE CASCADE
 );
 ```
 
-見 §42-1。`convert_job_files` 記的是自動轉檔已經處理過、還留在輸入資料夾裡的檔案，以及當時的大小與修改時間；之後變了的檔案算是新的。`status` 是 `done`、`copied`（送過去的是原始檔案）或 `failed`。
+見 §42-1。`convert_runs` 是每筆自動轉檔較早的執行結果，在它們的 task 被清掉之後仍然留著；`convert_run_files` 是每次執行裡每個檔案的結果。哪些檔案已經轉過不另外記，看目的地有沒有它（見 §42-1）。
 
 ### external_apps
 
@@ -2028,12 +2084,12 @@ symlink 預設不允許
 copy
 move
 delete to trash
+delete
 restore trash
+empty trash
 compress
-download zip
 extract
 sync
-thumbnail generation
 convert
 remux
 ```
@@ -2083,6 +2139,7 @@ processed_files
 total_bytes
 processed_bytes
 current_path
+phase
 ```
 
 不要只存 percentage。
@@ -2092,7 +2149,7 @@ current_path
 使用者可以對自己的任務做的事：
 
 ```txt
-cancel    取消 queued、paused 或 running 的任務；取消中的複製會把沒寫完的目的地一起清掉
+cancel    取消 queued、paused 或 running 的任務；running 的先變成 cancelling，worker 停下後才是 cancelled；取消中的複製會把沒寫完的目的地一起清掉
 pause     只有 queued 的任務可以暫停
 resume    把 paused 的任務放回佇列
 retry     failed、cancelled、interrupted 的任務可以重試，重試是一個新的任務
@@ -2540,6 +2597,7 @@ type ConvertJob = {
     keepSmaller: boolean;               // 轉完沒有比較小時，改送原始檔案
     after: "keep" | "trash" | "delete"; // 來源檔案處理完之後
     copyOthers: boolean;                // 不是媒體的檔案也帶過去
+    extensions: string[] | null;        // 要轉檔的副檔名；null 依格式種類
   };
   watch: boolean;
 };
@@ -2548,21 +2606,21 @@ type ConvertJob = {
 每一次執行是一個 `convert` task，`destination` 欄位裡帶著 `job`。執行時走過整個輸入資料夾（略過以 `.` 開頭與系統檔案），挑出：
 
 ```txt
-符合格式種類的檔案（影片格式：影片與 GIF；音訊格式：音訊；圖片格式：圖片）
+副檔名在 extensions 裡的檔案（null 時依格式種類：影片格式是影片與 GIF；音訊格式是音訊；圖片格式是圖片）
 copyOthers 開啟時的其餘檔案（原樣複製）
-convert_job_files 裡沒有、或大小與修改時間已經不同的
+目的地對應的資料夾裡還沒有它的轉檔結果、也沒有它本身的
 修改時間早於 20 秒前的
 ```
 
 輸出放在目的地底下與來源相同的相對路徑，缺的資料夾逐層建立。
 
-`after` 是 `keep` 時，處理過的檔案記在 `convert_job_files`，之後不再處理；`trash` 走位置自己的垃圾桶，`delete` 直接刪除。失敗的檔案同樣記下來（`status = 'failed'`），直到它被改過或有人手動執行才再試；只要有一個失敗，那次 task 就以失敗結束。
+哪些檔案已經處理過只看目的地，所以 `after` 是 `keep` 時留下的檔案不會再轉一次，重試也和重新執行一樣；`trash` 走位置自己的垃圾桶，`delete` 直接刪除。失敗的檔案從 `convert_run_files` 認出來，大小沒變就不再試，直到它被改過、有人手動執行，或伺服器重新啟動；只要有一個失敗，那次 task 就以失敗結束。
 
 **監看**（`watch`）：主執行緒每 30 秒看一次每個開啟監看的工作，有檔案在等、而且大小與上一次看的時候相同，就以建立者的身分排入一次執行。上一次執行還沒結束時不重複排。建立者被停用、資料夾不見或失去權限時略過，原因寫進 audit log 一次。
 
 **複製資料夾結構**：把目的地底下的每一個資料夾建到輸入資料夾，不含檔案，最多 20,000 個。
 
-輸入資料夾與目的地在同一個位置時不能互相包含（輸出會被當成輸入）。改了輸入資料夾或轉檔規格的工作，`convert_job_files` 會清空。
+輸入資料夾與目的地在同一個位置時不能互相包含（輸出會被當成輸入）。
 
 ### 重新打包（MKV 軌道編輯）
 
@@ -2637,9 +2695,32 @@ unknown          其他
 
 轉完之後搬到垃圾桶或刪除原檔那一步失敗，也算該檔失敗，`error_detail` 會說轉檔已經完成、是原檔沒處理掉。
 
+## 42-2. 外掛
+
+外掛替某些副檔名提供預覽視窗。一個外掛是一個資料夾：`package.json` 的 `kago` 欄位寫明 `api`（目前是 1）、`title` 與 `previewers`，建置好的檔案在 `dist/`。每個 previewer 寫明它開的副檔名與入口檔，可以再寫 `companions`（同一段錄影的另一個檔案，由檔名替換找到）與 `panorama`（可以請伺服器把 360° 錄影接成全景）。
+
+```txt
+伺服器啟動時依序讀兩個地方：Kago 內建的 plugins/，以及 /app-data/plugins
+api 版本不符、manifest 不合格、dist 裡沒有入口檔的資料夾略過，理由寫進 log；伺服器照常啟動
+同一個副檔名歸先載入的外掛
+GET /api/plugins 回傳各個 previewer 的副檔名、標題與入口網址
+外掛的檔案從 /_kago/plugin/<token>/ 提供，token 隨外掛版本與每次啟動改變
+```
+
+外掛的頁面在 sandbox 的 iframe 裡執行。CSP 只放行它自己的檔案、`blob:` 與 `data:`，所以它連不到網路，也呼叫不到 Kago 的 API。它需要的東西都以 `postMessage` 向開它的視窗要：讀檔案的某一段、讀同伴檔案、主題與語言、下載、全景，以及存幾個字串。
+
+`packages/plugin-sdk` 包好這套訊息。`connect()` 回傳上面這些能力；`@kago/plugin-sdk/player` 是 Kago 播放器的鍵盤操作與時間的寫法，外掛自己畫的播放器用它，按鍵和 Kago 的播放器一樣；`kago.css` 與 `player-look.css` 是樣式。
+
+內建兩個外掛：
+
+```txt
+plugins/video-360     360° 影片（.insv、.osv），需要以 HTTPS 開啟 Kago；全景由 POST /api/media/panoramas 接出來
+plugins/splat-viewer  高斯潑濺場景（.ply、.sog、.splat）
+```
+
 ## 43. API 規格
 
-所有路由都實作在 `apps/server/src/app.ts`，輸入一律以 Zod 驗證。除了登入、初始化與公開分享（`/s/*`）以外都需要登入；標示「ADMIN」的只有管理員能呼叫。
+路由依領域分檔放在 `apps/server/src/http/`，由 `app.ts` 註冊，輸入一律以 Zod 驗證。除了登入、初始化與公開分享（`/s/*`）以外都需要登入；標示「ADMIN」的只有管理員能呼叫。
 
 `/api` 與 `/s` 底下 GET 以外的請求必須帶 `x-kago-csrf: 1` 標頭。
 
@@ -2692,14 +2773,16 @@ DELETE /api/archive-passwords/:id
 
 ```txt
 GET    /api/fs/list?rootSlug=photos&path=/Japan
+GET    /api/fs/search?rootSlug=photos&path=/Japan&q=tokyo   以檔名搜尋資料夾底下的項目
 GET    /api/fs/meta?rootSlug=photos&path=/Japan/a.jpg
 GET    /api/fs/size?rootSlug=photos&path=/Japan    資料夾裡所有檔案的總大小與數量，現算
 GET    /api/fs/download?rootSlug=photos&path=/Japan/a.jpg
-GET    /api/fs/download-zip
+GET    /api/fs/download-zip          一或多個項目串流成一個 zip
 GET    /api/fs/preview?rootSlug=photos&path=/Japan/a.jpg
 GET    /api/fs/thumbnail?rootSlug=photos&path=/Japan/a.jpg
 GET    /api/fs/image                 瀏覽器畫不出來的圖片（HEIF、相機 RAW…）轉出來的版本
 GET    /api/fs/exif
+GET    /api/fs/archive               zip 裡的項目清單
 GET    /api/fs/sqlite
 GET    /api/fs/sqlite/rows
 PUT    /api/fs/content               儲存文字檔
@@ -2719,9 +2802,13 @@ GET    /api/media/subtitle
 GET    /api/media/attachment         影片附帶的字型
 GET    /api/media/cover
 GET    /api/media/audio
+GET    /api/media/storyboard         時間軸預覽圖
+GET    /api/media/storyboard/sheet
 POST   /api/media/sessions           開始一段轉檔
+POST   /api/media/sessions/:id/prewarm
 GET    /api/media/sessions/:id/:file HLS 的播放清單與片段
 DELETE /api/media/sessions/:id
+POST   /api/media/panoramas          把 360° 錄影接成全景（見 §42-2）
 ```
 
 ### Tasks
@@ -2731,7 +2818,7 @@ POST   /api/tasks
 GET    /api/tasks
 DELETE /api/tasks                    清除已經結束的任務
 GET    /api/tasks/:id
-GET    /api/tasks/:id/download       download_zip 任務的成品
+POST   /api/tasks/conflicts          複製、搬移前列出目的地已有的同名項目
 POST   /api/tasks/:id/cancel
 POST   /api/tasks/:id/retry
 POST   /api/tasks/:id/pause
@@ -2757,15 +2844,6 @@ DELETE /api/shelves/:id/items/:itemId
 POST   /api/shelves/:id/tasks
 ```
 
-### Tags
-
-```txt
-GET    /api/tags/file?rootSlug=photos&path=/Japan/a.jpg
-PUT    /api/tags/file
-GET    /api/tags
-POST   /api/tags
-```
-
 ### Users
 
 ```txt
@@ -2781,6 +2859,8 @@ DELETE /api/users/:id/identities/:identityId ADMIN
 ```txt
 GET    /api/groups                          ADMIN
 POST   /api/groups                          ADMIN
+PATCH  /api/groups/:id                      ADMIN
+DELETE /api/groups/:id                      ADMIN
 POST   /api/groups/:id/members              ADMIN
 DELETE /api/groups/:id/members/:userId      ADMIN
 ```
@@ -2839,6 +2919,7 @@ GET    /api/external-apps/:id/frame
 POST   /api/external-apps/probe     這個網址允不允許被嵌入
 GET    /api/app-icons               依名稱推薦圖示
 GET    /api/app-icons/:source/:name
+GET    /api/plugins                 外掛提供的預覽視窗（見 §42-2）
 ```
 
 ### Shares
@@ -2847,6 +2928,7 @@ GET    /api/app-icons/:source/:name
 GET    /api/shares
 POST   /api/shares
 PATCH  /api/shares/:id
+POST   /api/shares/:id/rotate
 DELETE /api/shares/:id
 
 GET    /s/:token
@@ -2987,9 +3069,11 @@ Kago 不會從使用者填的網址抓東西，唯一的例外是確認它允不
   login_failed
   logout
   session_revoked
+  admin_recovery
   password_change
   password_reset
   user_create
+  user_update
   user_disable
   set_avatar
   sso_update
@@ -2998,6 +3082,8 @@ Kago 不會從使用者填的網址抓東西，唯一的例外是確認它允不
 
 群組、位置、權限
   group_create
+  group_rename
+  group_delete
   group_member_add
   group_member_remove
   root_create
@@ -3013,6 +3099,7 @@ Kago 不會從使用者填的網址抓東西，唯一的例外是確認它允不
   edit
   copy
   move
+  delete
   delete_to_trash
   restore_trash
   trash_empty
@@ -3020,8 +3107,6 @@ Kago 不會從使用者填的網址抓東西，唯一的例外是確認它允不
   extract
   download
   download_zip
-  tag_create
-  tag_update
   tag_update
 
 任務與同步
@@ -3048,11 +3133,13 @@ Kago 不會從使用者填的網址抓東西，唯一的例外是確認它允不
 
 分享
   create_share
+  update_share
   disable_share
+  rotate_share
   delete_share
-  share_access
   share_auth_failed
   download_via_share
+  download_zip_via_share
   upload_via_share
 
 其他
@@ -3120,7 +3207,7 @@ unzip extract task
 task progress
 WebSocket task sync
 shelf / 中轉區
-DB tags
+DB tags（之後移除，改為存在檔案上的標籤，見 §41）
 share links
 audit logs
 Base UI + Tailwind 基礎 UI
@@ -3143,6 +3230,7 @@ MVP 之後加入的：
 應用程式捷徑
 檔案標籤的讀寫
 加密的 zip 與存起來的壓縮檔密碼
+外掛：360° 影片與高斯潑濺場景的預覽
 多國語言
 窄螢幕
 PUID / PGID / UMASK
@@ -3192,7 +3280,7 @@ OPA / Casbin
 23. 實作 React task center
 24. 實作 shelf / 中轉區
 25. 實作 share links
-26. 實作 DB tags
+26. 實作 DB tags（之後移除，見 §41）
 27. 實作 audit log
 28. 補 Dockerfile
 29. 補 README 的 docker run 範例
