@@ -131,6 +131,35 @@ test("an archive lists its entries without being extracted, and a file that is n
   }
 });
 
+test("extract reads a backslash as the separator Windows tools write, and refuses names that climb out, are absolute, or hold NUL", async () => {
+  const fixture = await createFixture("kago-zip-names.");
+  const publicDir = path.join(fixture.dataDir, "photos", "public");
+  await mkdir(path.join(publicDir, "into"));
+  const { app, admin } = await startServer(fixture);
+  let count = 0;
+  const extract = async (name) => {
+    const archive = `named-${(count += 1)}.zip`;
+    await writeFile(path.join(publicDir, archive), storedZip(name, "x"));
+    const created = await admin.post("/api/tasks", { type: "extract", sources: [{ rootSlug: "photos", path: `/public/${archive}` }], destination: { rootSlug: "photos", path: "/public/into" } });
+    assert.equal(created.statusCode, 200);
+    return waitTask(admin, created.json.id);
+  };
+
+  try {
+    assert.equal((await extract("made\\on\\windows.txt")).status, "done");
+    assert.deepEqual(await readdir(path.join(publicDir, "into", "made", "on")), ["windows.txt"]);
+    for (const name of ["a\\..\\..\\escaped.txt", "../escaped.txt", "/escaped.txt", "C:\\escaped.txt", "nul\0escaped.txt"]) {
+      const task = await extract(name);
+      assert.equal(task.status, "failed", JSON.stringify(name));
+      assert.equal(task.error_message, "Unsafe zip entry", JSON.stringify(name));
+    }
+    assert.deepEqual((await readdir(fixture.baseDir, { recursive: true })).filter((entry) => entry.includes("escaped")), [], "nothing was written anywhere");
+  } finally {
+    await app.close();
+    await rm(fixture.baseDir, { recursive: true, force: true });
+  }
+});
+
 /** One stored entry, with no flag saying its name is UTF-8, as macOS's zip writes it. */
 function storedZip(fileName, content, declaredSize = content.length) {
   const name = Buffer.from(fileName);
