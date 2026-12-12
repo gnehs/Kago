@@ -119,6 +119,9 @@ type ZipSourcesResult = { sources: Array<{ rootSlug: string; path: string }> };
 type PlannedZipEntry = { entry: ZipEntry; safe: SafePath; logicalPath: string; absolutePath?: string };
 type PlannedZipSource = { safe: SafePath; entries: PlannedZipEntry[] };
 
+/** A service that owns the saved jobs some tasks are runs of, and runs such a task's job again in its place. */
+type JobRetry = { retryRun(actor: Actor, task: FileTask): Promise<FileTask | null> };
+
 /** Thrown inside a running task once its row is no longer `running`. */
 class TaskCancelledError extends Error {}
 
@@ -146,9 +149,6 @@ export class TaskService {
   }
 
   async create(actor: Actor, input: z.infer<typeof taskInputSchema>): Promise<FileTask> {
-    if (["copy", "move", "compress", "extract"].includes(input.type) && !input.destination) {
-      throw new AppError(400, "Destination required", "DESTINATION_REQUIRED");
-    }
     if (input.sources.length === 0) {
       throw new AppError(400, "Sources required", "SOURCES_REQUIRED");
     }
@@ -180,7 +180,7 @@ export class TaskService {
 
   /** Queues one run of a sync. Syncs are not asked for like other tasks: a saved job is their only way in. */
   async createSync(actor: Actor, spec: SyncSpec, scheduled = false): Promise<FileTask> {
-    await this.assertSyncPermissions(actor, spec);
+    await this.assertSync(actor, spec);
     const task = this.insertQueued(actor, "sync", [{ rootSlug: spec.source.rootSlug, path: spec.source.path }], JSON.stringify({ sync: spec }), { scheduled });
     this.audit.write({ actorType: "user", actorId: actor.id, action: "create_task", target: { type: "sync", jobId: spec.jobId, scheduled }, result: "success" });
     this.events.publish({ type: "task.created", userId: task.created_by, task });
@@ -445,19 +445,20 @@ export class TaskService {
     return this.get(taskId);
   }
 
-  /** The task, when the actor may run it again. */
-  retryable(actor: Actor, taskId: string): FileTask {
+  /**
+   * Queues the task again as it was. A run of a saved job is run again through its job instead, which keeps its runs:
+   * `jobs` are the services that may own it, asked in turn.
+   */
+  async retry(actor: Actor, taskId: string, jobs: JobRetry[]): Promise<FileTask> {
     const task = this.get(taskId);
     this.requireTaskAccess(actor, task);
     if (!["failed", "cancelled", "interrupted"].includes(task.status)) {
       throw new AppError(409, "Only failed, cancelled, or interrupted tasks can be retried", "TASK_RETRY_NOT_ALLOWED");
     }
-    return task;
-  }
-
-  /** Queues the task again as it was. A run of a saved job is run again through its job instead, which keeps its runs. */
-  async retry(actor: Actor, taskId: string): Promise<FileTask> {
-    const task = this.retryable(actor, taskId);
+    for (const job of jobs) {
+      const again = await job.retryRun(actor, task);
+      if (again) return again;
+    }
     const asked = await taskKinds[task.type].recheck(this, task, actor);
     const again = this.cloneTask(actor, task);
     if (asked) this.audit.write({ actorType: "user", actorId: actor.id, action: "create_task", target: asked, result: "success" });
@@ -488,7 +489,6 @@ export class TaskService {
   }
 
   async createRestoreTrash(actor: Actor, trashItemId: string): Promise<FileTask> {
-    this.trash.getRestorable(actor, trashItemId);
     return this.create(actor, {
       type: "restore_trash",
       sources: [{ rootSlug: "trash", path: trashItemId }]
@@ -938,12 +938,12 @@ export class TaskService {
     return { files: coming.filter((item) => !item.IsDir && files.has(item.Path)).map((item) => item.Path), held: new Set(there.map((item) => item.Path)) };
   }
 
-  /** Refuses to make, replace, move or remove a location's top, its trash, or one of a server's shares; with `child`, to put that name beside `safe`. */
   /** `assertTargetOutsideSource` for locations that have no path on disk to compare. */
   private assertNotIntoItself(source: SafePath, dest: SafePath): void {
     if (this.paths.holds(source, dest)) throw new AppError(409, "Cannot copy or move a folder into itself", "TARGET_INSIDE_SOURCE");
   }
 
+  /** Refuses to make, replace, move or remove a location's top, its trash, or one of a server's shares; with `child`, to put that name beside `safe`. */
   private assertNotFixed(safe: SafePath, child?: string): void {
     const target = child === undefined ? safe.logicalPath : path.posix.join(safe.logicalPath, child);
     if (target === "/") throw new AppError(400, "Invalid path", "INVALID_PATH");
@@ -1501,18 +1501,13 @@ export class TaskService {
     return segments;
   }
 
-  /** Whether the actor may run this sync as things stand. */
-  async assertSync(actor: Actor, spec: SyncSpec): Promise<void> {
-    await this.assertSyncPermissions(actor, spec);
-  }
-
   /** Checks again what a run of a sync was allowed when it was queued. */
   async assertSyncTask(actor: Actor, task: FileTask): Promise<void> {
-    await this.assertSyncPermissions(actor, syncSpecOf(task));
+    await this.assertSync(actor, syncSpecOf(task));
   }
 
-  /** Checks both ends of a sync and returns the folders they are. */
-  private async assertSyncPermissions(actor: Actor, spec: SyncSpec): Promise<{ source: SafePath; destination: SafePath }> {
+  /** Whether the actor may run this sync as things stand: checks both ends and returns the folders they are. */
+  async assertSync(actor: Actor, spec: SyncSpec): Promise<{ source: SafePath; destination: SafePath }> {
     const folder = async (endpoint: SyncEndpoint): Promise<SafePath> => {
       const safe = await this.paths.resolveExisting(endpoint.rootSlug, endpoint.path);
       if (!(await this.storage.stat(safe)).isDirectory()) throw new AppError(400, "Path is not a folder", "NOT_FOLDER");
@@ -1530,7 +1525,7 @@ export class TaskService {
 
   async runSync(task: FileTask, actor: Actor): Promise<void> {
     const spec = syncSpecOf(task);
-    const { source, destination } = await this.assertSyncPermissions(actor, spec);
+    const { source, destination } = await this.assertSync(actor, spec);
     await this.progress(task.id, source.logicalPath);
     const mirror = spec.options.mode === "mirror";
     const stopped = () => this.isCancelled(task.id);
@@ -1654,9 +1649,7 @@ export class TaskService {
     if (input.type === "compress") {
       const destination = this.requiredDestination(input);
       const dest = await this.paths.resolveForCreate(destination.rootSlug, destination.path);
-      const parentLogicalPath = path.posix.dirname(dest.logicalPath);
-      const permissionPath = parentLogicalPath === "." ? "/" : parentLogicalPath;
-      this.permissions.require(actor, "edit", dest.root, permissionPath);
+      this.permissions.require(actor, "edit", dest.root, path.posix.dirname(dest.logicalPath));
       for (const source of input.sources) {
         const safe = await this.paths.resolveExisting(source.rootSlug, source.path);
         this.permissions.require(actor, "view", safe.root, safe.logicalPath);
@@ -1681,10 +1674,9 @@ export class TaskService {
   }
 
   private async requireRestorePermission(actor: Actor, item: RestorableTrashItem): Promise<void> {
-    const parentPath = path.posix.dirname(item.original_path);
     // The folder may have gone since, and is then made again where it was.
     const { root } = await this.paths.resolveRootById(item.original_root_id, "/");
-    this.permissions.require(actor, "edit", root, parentPath === "." ? "/" : parentPath);
+    this.permissions.require(actor, "edit", root, path.posix.dirname(item.original_path));
   }
 
   private isCancelled(taskId: string): boolean {

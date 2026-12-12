@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { retryTask } from "../services/task-retry.js";
 import { taskInputSchema, transferCheckSchema } from "../services/task.service.js";
 import { idParams } from "./schemas.js";
 import { signedIn } from "./guards.js";
@@ -11,7 +10,7 @@ export const register = signedIn((app, s) => {
   app.delete("/api/tasks", async (request) => s.tasks.clearFinished(request.actor));
   app.get("/api/tasks/:id", async (request) => s.tasks.getForActor(request.actor, idParams.parse(request.params).id));
   app.post("/api/tasks/:id/cancel", async (request) => s.tasks.cancel(request.actor, idParams.parse(request.params).id));
-  app.post("/api/tasks/:id/retry", async (request) => retryTask(request.actor, idParams.parse(request.params).id, s));
+  app.post("/api/tasks/:id/retry", async (request) => s.tasks.retry(request.actor, idParams.parse(request.params).id, [s.sync, s.convertJobs]));
   app.post("/api/tasks/:id/pause", async (request) => s.tasks.pause(request.actor, idParams.parse(request.params).id));
   app.post("/api/tasks/:id/resume", async (request) => s.tasks.resume(request.actor, idParams.parse(request.params).id));
 
