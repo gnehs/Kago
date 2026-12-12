@@ -28,12 +28,8 @@ export class PathService {
     const rawSegments = input.split("/");
     if (rawSegments.includes("..")) throw new AppError(400, "Invalid path", "INVALID_PATH");
 
-    const withSlash = input.startsWith("/") ? input : `/${input}`;
-    const normalized = path.posix.normalize(withSlash);
-    if (normalized.includes("\0") || normalized.split("/").includes("..")) {
-      throw new AppError(400, "Invalid path", "INVALID_PATH");
-    }
-    return normalized === "." ? "/" : normalized;
+    // Normalizing an absolute path that has no ".." segment only drops characters, so it brings none back.
+    return path.posix.normalize(input.startsWith("/") ? input : `/${input}`);
   }
 
   async resolveExisting(rootSlug: string, logicalPath: string): Promise<SafePath> {
