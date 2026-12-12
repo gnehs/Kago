@@ -12,7 +12,7 @@ import { parseCue, type CueSheet } from "@/lib/cue";
 import { formatClock, isAudioType, isCueSheet, isMusicFile } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { lyricIndexAt, parseLrc, type LyricLine } from "@/lib/lrc";
-import { nfc, parentPath } from "@/lib/paths";
+import { extensionOf, nfc, parentPath, stemOf } from "@/lib/paths";
 import { getAudioPanels, getAudioVisual, getVideoVolume, setAudioPanels, setAudioVisual, setVideoVolume, type AudioVisualPref } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { useFocused, useWorkspaceStore, type PreviewWindow } from "@/stores/workspace";
@@ -21,7 +21,6 @@ import { useAudioVisual, VISUAL_STYLES, type VisualStyle } from "./audioVisuals"
 import { useMediaSession } from "./useMediaSession";
 import { isViewableImage, sourceOf } from "./ImagePreview";
 import { PreviewFailure, PreviewWindowFrame, usePreviewFile } from "./PreviewWindowFrame";
-import { extensionOf } from "@/lib/fileKind";
 
 /** How far into a track "previous" still means the track before, rather than this one from the top. */
 const RESTART_AFTER = 3;
@@ -47,9 +46,8 @@ type Track = {
 const visualLabel = (style: VisualStyle) => ({ bars: t("Bars"), scope: t("Scope"), ambience: t("Ambience") })[style];
 
 const isPlayable = (entry: FileItem) => isMusicFile(entry);
-const withoutExtension = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, name.lastIndexOf(".")) : name);
 /** A name as it is compared with another: without its ending, and with case and the form of its accents put aside. */
-const stem = (name: string) => nfc(withoutExtension(name)).toLowerCase();
+const stem = (name: string) => nfc(stemOf(name)).toLowerCase();
 
 /** The tracks of a cue sheet whose audio is in the folder and can be played. */
 function cueTracks(sheet: CueSheet, sheetItem: FileItem, files: FileItem[], opened: FileItem): Track[] {
@@ -96,7 +94,7 @@ function folderTracks(files: FileItem[], opened: FileItem): Track[] {
   const playable = files.filter(isPlayable).sort((a, b) => byName.compare(a.name, b.name));
   // The folder may not have been listed yet, and the file may have left it since.
   const list = playable.some((file) => file.path === opened.path) ? playable : [opened];
-  return list.map((file, index) => ({ key: file.path, number: index + 1, title: nfc(withoutExtension(file.name)), performer: "", file, start: 0, end: null }));
+  return list.map((file, index) => ({ key: file.path, number: index + 1, title: nfc(stemOf(file.name)), performer: "", file, start: 0, end: null }));
 }
 
 /** What the picture of an album is called when it is not named after the music itself. */

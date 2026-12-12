@@ -11,9 +11,8 @@ import { KagoIconButton } from "@/components/kago/icon-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select } from "@/components/ui/input";
 import { followTask } from "@/features/tasks/taskToast";
-import { extensionOf } from "@/lib/fileKind";
 import { isMusicFile } from "@/lib/format";
-import { nfc } from "@/lib/paths";
+import { extensionOf, nfc, stemOf } from "@/lib/paths";
 import { run } from "@/lib/run";
 import { languageLabel } from "@/lib/subtitles";
 import type { FileItem, MediaInfo } from "@/types/kago";
@@ -46,11 +45,10 @@ export function openTrackEditor(request: EditorRequest) {
 }
 
 const SUBTITLE_FILES = new Set(["srt", "ass", "ssa", "vtt", "sup"]);
-const stem = (name: string) => (name.lastIndexOf(".") > 0 ? name.slice(0, name.lastIndexOf(".")) : name);
 
 /** The language a sidecar's name gives between the video's name and its own ending, as in `film.zh-TW.srt`. */
 function languageInName(name: string): string {
-  const tag = /\.([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)$/.exec(stem(name))?.[1] ?? "";
+  const tag = /\.([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)$/.exec(stemOf(name))?.[1] ?? "";
   return tag && languageLabel(tag) !== tag ? tag : "";
 }
 
@@ -111,7 +109,7 @@ function TrackEditor({ request, onClose }: { request: EditorRequest; onClose: ()
   const queryClient = useQueryClient();
   const info = useMediaInfo(request.rootSlug, request.item);
   const [tracks, setTracks] = useState<Track[] | null>(null);
-  const base = stem(nfc(request.item.name));
+  const base = stemOf(nfc(request.item.name));
   const [name, setName] = useState(() => (extensionOf(request.item.name) === "mkv" ? `${base}.remux.mkv` : `${base}.mkv`));
   const [attachments, setAttachments] = useState(true);
   const [chapters, setChapters] = useState(true);

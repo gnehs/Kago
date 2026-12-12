@@ -18,6 +18,21 @@ const rawBaseName = (value: string) => value.split("/").filter(Boolean).at(-1) ?
 /** Display name of a path. */
 export const baseName = (value: string) => nfc(rawBaseName(value));
 
+/** The part of a name after its last dot, in lower case; empty for a name without one. A dotfile's name counts: `env` for `.env`. */
+export function suffixOf(name: string) {
+  const dot = name.lastIndexOf(".");
+  return dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+/** A name's extension, in lower case. A dotfile such as `.env` has none: its whole name is its stem. */
+export const extensionOf = (name: string) => (name.lastIndexOf(".") > 0 ? suffixOf(name) : "");
+
+/** A name without its extension; a dotfile's whole name. */
+export function stemOf(name: string) {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(0, dot) : name;
+}
+
 /** A path as people read it: under the name of its location, not the location's slug. */
 export const displayPath = (rootName: string, path: string) => `${rootName}${path === "/" ? "" : nfc(path)}`;
 

@@ -1,5 +1,6 @@
 import type { FileItem } from "../types/kago";
 import { locale, t } from "./i18n";
+import { suffixOf } from "./paths";
 
 const sizeNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
 
@@ -80,9 +81,9 @@ export const isImageType = (type: string) => IMAGE_TYPES.has(type);
 const HEIF_EXTENSIONS = new Set(["heic", "heif", "hif", "heics", "heifs"]);
 const RAW_EXTENSIONS = new Set("3fr arw cr2 cr3 crw dcr dng erf fff iiq k25 kdc mef mos mrw nef nrw orf pef raf raw rw2 rwl sr2 srf srw x3f".split(" "));
 
-export const isRawName = (name: string) => RAW_EXTENSIONS.has(extensionOf(name.toLowerCase()));
+export const isRawName = (name: string) => RAW_EXTENSIONS.has(suffixOf(name));
 /** Pictures no browser decodes, which the server turns into JPEGs: HEIF from phones and cameras, and camera RAW. */
-export const isConvertedImage = (item: Pick<FileItem, "kind" | "name">) => item.kind === "file" && (HEIF_EXTENSIONS.has(extensionOf(item.name.toLowerCase())) || isRawName(item.name));
+export const isConvertedImage = (item: Pick<FileItem, "kind" | "name">) => item.kind === "file" && (HEIF_EXTENSIONS.has(suffixOf(item.name)) || isRawName(item.name));
 /** Anything that may carry shooting data. */
 export const isPicture = (item: Pick<FileItem, "kind" | "type" | "name">) => item.kind === "file" && (item.type.startsWith("image/") || isConvertedImage(item));
 export const isAudioType = (type: string) => AUDIO_TYPES.has(type);
@@ -92,10 +93,10 @@ const TRANSCODED_AUDIO = new Set("ape wma aif aiff aifc wv tta tak dsf dff mka m
 
 /** Music the player takes: what the browser plays by itself, and what the server re-encodes for it as it plays. */
 export const isMusicFile = (item: Pick<FileItem, "kind" | "type" | "name">) =>
-  item.kind === "file" && !hasTextName(item.name) && (item.type.startsWith("audio/") || TRANSCODED_AUDIO.has(extensionOf(item.name))) && !["mid", "midi"].includes(extensionOf(item.name));
+  item.kind === "file" && !hasTextName(item.name) && (item.type.startsWith("audio/") || TRANSCODED_AUDIO.has(suffixOf(item.name))) && !["mid", "midi"].includes(suffixOf(item.name));
 
 /** A cue sheet: the list of tracks cut out of an album kept as one long file. It opens in the music player. */
-export const isCueSheet = (item: Pick<FileItem, "kind" | "name">) => item.kind === "file" && extensionOf(item.name) === "cue";
+export const isCueSheet = (item: Pick<FileItem, "kind" | "name">) => item.kind === "file" && suffixOf(item.name) === "cue";
 
 /** The editor holds a file whole; the server refuses to save anything larger. */
 export const MAX_TEXT_BYTES = 2 * 1024 * 1024;
@@ -105,8 +106,6 @@ const TEXT_EXTENSIONS = new Set(
   "txt md markdown log csv tsv json jsonc json5 ndjson yml yaml toml ini conf cfg env properties xml html htm css scss sass less js mjs cjs jsx ts mts cts tsx vue svelte astro py rb php java kt kts swift go rs c h cc cpp cxx hpp cs m mm sh bash zsh fish ps1 bat cmd sql lua pl r dart scala clj ex exs erl hs elm tf hcl nix gradle cmake diff patch srt ass ssa vtt lrc tex bib rst adoc proto graphql gql lock gitignore gitattributes editorconfig dockerignore npmrc".split(" ")
 );
 const TEXT_NAMES = new Set(["dockerfile", "makefile", "license", "readme", "changelog", "caddyfile", "gemfile", "rakefile", "procfile"]);
-
-const extensionOf = (name: string) => (name.includes(".") ? name.split(".").at(-1)!.toLowerCase() : "");
 
 /**
  * Files the text editor opens. The name decides before the type does: `.ts` is registered as a video
@@ -120,22 +119,22 @@ export function isTextFile(item: Pick<FileItem, "kind" | "type" | "name" | "size
 /** True for a name that says text whatever the type registry makes of it. */
 export function hasTextName(value: string) {
   const name = value.toLowerCase();
-  return TEXT_EXTENSIONS.has(extensionOf(name)) || TEXT_NAMES.has(name) || name.startsWith(".env");
+  return TEXT_EXTENSIONS.has(suffixOf(name)) || TEXT_NAMES.has(name) || name.startsWith(".env");
 }
 
 /** `.db` is a guess; the server checks the file's header before reading it as a database. */
 export const isSqliteFile = (item: Pick<FileItem, "kind" | "type" | "name">) =>
-  item.kind === "file" && (item.type === "application/vnd.sqlite3" || item.type === "application/x-sqlite3" || ["sqlite", "sqlite3", "db", "db3", "s3db", "sl3"].includes(extensionOf(item.name)));
+  item.kind === "file" && (item.type === "application/vnd.sqlite3" || item.type === "application/x-sqlite3" || ["sqlite", "sqlite3", "db", "db3", "s3db", "sl3"].includes(suffixOf(item.name)));
 
 /** Gaussian splat scenes. `.ply` is a guess, since a mesh is saved under the same name; the viewer reads the header before drawing it. */
-export const isSplatFile = (item: Pick<FileItem, "kind" | "name">) => item.kind === "file" && ["ply", "sog", "splat"].includes(extensionOf(item.name));
+export const isSplatFile = (item: Pick<FileItem, "kind" | "name">) => item.kind === "file" && ["ply", "sog", "splat"].includes(suffixOf(item.name));
 
 export type OfficeKind = "document" | "sheet" | "slides";
 
 const OFFICE_KINDS: Record<string, OfficeKind> = { docx: "document", xlsx: "sheet", xlsm: "sheet", xls: "sheet", ods: "sheet", pptx: "slides" };
 
 /** Office files the browser can lay out itself. The old binary `.doc` and `.ppt` are not among them. */
-export const officeKind = (item: Pick<FileItem, "kind" | "name">): OfficeKind | null => (item.kind === "file" ? OFFICE_KINDS[extensionOf(item.name)] ?? null : null);
+export const officeKind = (item: Pick<FileItem, "kind" | "name">): OfficeKind | null => (item.kind === "file" ? OFFICE_KINDS[suffixOf(item.name)] ?? null : null);
 
 export function kindLabel(item: Pick<FileItem, "kind" | "type" | "name">) {
   if (item.kind === "folder") return t("Folder");
@@ -148,7 +147,7 @@ export function kindLabel(item: Pick<FileItem, "kind" | "type" | "name">) {
   if (type.includes("zip") || type.includes("compressed") || type.includes("tar")) return t("Archive");
   if (type.startsWith("text/")) return t("Text document");
   if (type === "application/vnd.sqlite3" || type === "application/x-sqlite3") return t("SQLite database");
-  const extension = item.name.includes(".") ? item.name.split(".").at(-1) : "";
+  const extension = suffixOf(item.name);
   return extension ? t("{extension} file", { extension: extension.toUpperCase() }) : t("File");
 }
 

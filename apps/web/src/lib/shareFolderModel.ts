@@ -1,5 +1,5 @@
 import type { PublicShareInfo, ShareItem, ShareSortBy } from "@kago/contract";
-import { nfc, normalizeLogicalPath } from "./paths.ts";
+import { extensionOf, nfc, normalizeLogicalPath } from "./paths.ts";
 
 /*
  * What the page a visitor lands on knows about a shared folder without asking anyone: where in it they are (kept in
@@ -85,8 +85,7 @@ const GUESSED: Record<string, string> = {
 
 /** The type of a file known by its name alone, as when a link opens one before its folder has been read. Anything the server would not send inline is not guessed. */
 export function guessType(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? (GUESSED[name.slice(dot + 1).toLowerCase()] ?? "") : "";
+  return GUESSED[extensionOf(name)] ?? "";
 }
 
 /** The files of a folder that can be looked at, in the order the folder is shown. */

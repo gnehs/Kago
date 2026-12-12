@@ -1,7 +1,8 @@
 import { useId, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { FileItem } from "@/types/kago";
-import { extensionOf, fileKind, KIND_TONES, type FileKind } from "@/lib/fileKind";
+import { fileKind, KIND_TONES, type FileKind } from "@/lib/fileKind";
+import { extensionOf } from "@/lib/paths";
 
 type IconItem = Pick<FileItem, "kind" | "type" | "name">;
 

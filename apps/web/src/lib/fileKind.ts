@@ -1,4 +1,5 @@
 import { hasTextName, isConvertedImage, isMusicFile, isSplatFile, isSqliteFile, isVideoType } from "@/lib/format";
+import { extensionOf } from "@/lib/paths";
 import type { FileItem } from "@/types/kago";
 
 /** The families of files Kago draws differently. Each has a mark, and most a colour, of its own. */
@@ -12,12 +13,6 @@ const DOCUMENTS = words("doc docx odt rtf pages");
 const SHEETS = words("xls xlsx xlsm ods numbers csv tsv");
 const SLIDES = words("ppt pptx odp key");
 const PROSE = words("txt md markdown log rst adoc tex bib srt ass ssa vtt lrc");
-
-/** The part of a name after its last dot, in lower case; empty for a name without one, or a dotfile. */
-export function extensionOf(name: string) {
-  const dot = name.lastIndexOf(".");
-  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
-}
 
 /** The name decides before the type does, as it does everywhere else: `.ts` is TypeScript, not a video. */
 export function fileKind(item: KindItem): FileKind {

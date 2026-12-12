@@ -4,7 +4,8 @@ import { keys } from "@/api/keys";
 import type { FileItem } from "@/types/kago";
 import { cn } from "@/lib/utils";
 import { FileTile } from "@/components/kago/file-icon";
-import { extensionOf, fileKind, KIND_TONES, thumbnailKind } from "@/lib/fileKind";
+import { fileKind, KIND_TONES, thumbnailKind } from "@/lib/fileKind";
+import { extensionOf } from "@/lib/paths";
 
 /**
  * A file at the size of a tile, showing what is in it where that can be drawn small:

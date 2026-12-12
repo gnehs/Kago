@@ -1,4 +1,5 @@
-import { extensionOf, fileKind } from "@/lib/fileKind";
+import { fileKind } from "@/lib/fileKind";
+import { extensionOf } from "@/lib/paths";
 import type { ConvertSpec, ConvertSupport, FileItem } from "@/types/kago";
 import { t } from "@/lib/i18n";
 
