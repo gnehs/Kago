@@ -21,7 +21,7 @@ export type FileSource = { size: number; mtimeMs: number; open(range?: { start: 
 export const localSource = (absolutePath: string, stat: { size: number; mtimeMs: number }): FileSource => ({
   size: stat.size,
   mtimeMs: stat.mtimeMs,
-  open: (range) => fs.createReadStream(absolutePath, range)
+  open: (range) => openLocalFile(absolutePath, range)
 });
 
 /** Something `walk` found: where it is under the folder walked, by its names as stored. A folder holds 0 bytes. */
@@ -162,11 +162,11 @@ export class StorageService {
 }
 
 /**
- * Opens a file on disk to be read, refusing what is not a file by the time it is opened: what was looked at may have
- * been swapped since for a symlink that leads out of the location, or for a pipe that would hold the open until
- * something wrote to it.
+ * Opens a file on disk to be read, whole or in part, refusing what is not a file by the time it is opened: what was
+ * looked at may have been swapped since for a symlink that leads out of the location, or for a pipe that would hold
+ * the open until something wrote to it.
  */
-async function openLocalFile(absolutePath: string): Promise<Readable> {
+async function openLocalFile(absolutePath: string, range?: { start: number; end: number }): Promise<Readable> {
   const notAFile = () => new AppError(403, "Symlink paths are not allowed", "SYMLINK_FORBIDDEN");
   // A descriptor rather than a FileHandle: an archive opens its files one after another, and a FileHandle's reads cost more each.
   const fd = await openFile(absolutePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0)).catch((error: unknown) => {
@@ -178,7 +178,7 @@ async function openLocalFile(absolutePath: string): Promise<Readable> {
     fs.close(fd, () => undefined);
     throw error;
   }
-  return fs.createReadStream("", { fd });
+  return fs.createReadStream("", { fd, ...range });
 }
 
 const openFile = promisify(fs.open);

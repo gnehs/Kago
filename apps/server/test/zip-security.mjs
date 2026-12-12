@@ -125,6 +125,54 @@ test("a file swapped for a symlink after the walk looked at it is not followed o
   }
 });
 
+test("a file swapped for a symlink after it was looked at is not followed out of the location by a download or a preview", async () => {
+  const fixture = await createFixture("kago-file-swap.");
+  const victim = path.join(fixture.dataDir, "photos", "public", "victim.txt");
+  const outside = path.join(fixture.baseDir, "outside.txt");
+  await writeFile(outside, "OUTSIDE CANARY");
+  const { app, admin } = await startServer(fixture);
+  // The file is stat'ed before it is opened, so the swap can be put exactly between the two.
+  const stat = fsp.stat;
+  let armed = false;
+  fsp.stat = async (target, ...rest) => {
+    const found = await stat(target, ...rest);
+    if (armed && String(target).endsWith(`${path.sep}public${path.sep}victim.txt`)) {
+      armed = false;
+      await rm(victim);
+      await symlink(outside, victim);
+    }
+    return found;
+  };
+  const put = async () => {
+    await rm(victim, { force: true });
+    await writeFile(victim, "inside canary!");
+  };
+
+  try {
+    for (const [url, headers] of [
+      ["/api/fs/download?rootSlug=photos&path=/public/victim.txt"],
+      ["/api/fs/preview?rootSlug=photos&path=/public/victim.txt"],
+      ["/api/fs/preview?rootSlug=photos&path=/public/victim.txt", { range: "bytes=0-6" }]
+    ]) {
+      await put();
+      armed = true;
+      const response = await admin.get(url, { accept: "*/*", headers });
+      assert.equal(armed, false, `the file was looked at before it was opened for ${url}`);
+      assert.equal(response.raw.includes("OUTSIDE"), false, `${url} ${JSON.stringify(headers ?? {})} read through the symlink`);
+      assert.equal(response.statusCode, 403);
+      assert.equal(response.json?.code, "SYMLINK_FORBIDDEN");
+    }
+    await put();
+    const ranged = await admin.get("/api/fs/preview?rootSlug=photos&path=/public/victim.txt", { accept: "*/*", headers: { range: "bytes=7-12" } });
+    assert.equal(ranged.statusCode, 206);
+    assert.equal(ranged.payload, "canary");
+  } finally {
+    fsp.stat = stat;
+    await app.close();
+    await rm(fixture.baseDir, { recursive: true, force: true });
+  }
+});
+
 test("an archive lists its entries without being extracted, and a file that is not one says so", async () => {
   const fixture = await createFixture("kago-zip-list.");
   const publicDir = path.join(fixture.dataDir, "photos", "public");
