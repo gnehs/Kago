@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, readdir, rm, symlink, writeFile } from "node:fs/promises";
+import fsp, { mkdtemp, mkdir, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { crc32 } from "node:zlib";
 import path from "node:path";
 import { tmpdir } from "node:os";
@@ -83,6 +83,43 @@ test("background ZIPs leave symlinks out and stop serving an artifact once its l
     assert.equal((await grant(null)).statusCode, 200);
     assert.equal((await zip()).statusCode, 403);
   } finally {
+    await app.close();
+    await rm(fixture.baseDir, { recursive: true, force: true });
+  }
+});
+
+test("a file swapped for a symlink after the walk looked at it is not followed out of the location", async () => {
+  const fixture = await createFixture("kago-zip-swap.");
+  const folder = path.join(fixture.dataDir, "photos", "public", "swap");
+  const victim = path.join(folder, "victim.txt");
+  const outside = path.join(fixture.baseDir, "outside.txt");
+  await mkdir(folder);
+  await writeFile(victim, "inside");
+  await writeFile(outside, "OUTSIDE CANARY");
+  const { app, admin } = await startServer(fixture);
+  // The download is walked in this thread, so the swap can be put exactly between the walk's look at the file and its read.
+  const lstat = fsp.lstat;
+  let swapped = false;
+  fsp.lstat = async (target, ...rest) => {
+    const stat = await lstat(target, ...rest);
+    // The server goes by the folder's real path, which on macOS is under /private.
+    if (!swapped && String(target).endsWith(`${path.sep}swap${path.sep}victim.txt`)) {
+      swapped = true;
+      await rm(victim);
+      await symlink(outside, victim);
+    }
+    return stat;
+  };
+
+  try {
+    // The archive is already on its way when the swap is found, so it is cut off there.
+    const archive = await admin.get("/api/fs/download-zip?rootSlug=photos&path=/public/swap", { accept: "*/*" }).catch((error) => ({ raw: Buffer.alloc(0), error }));
+    assert.ok(swapped, "the walk looked at the file before reading it");
+    // Stored, not deflated, so what was read would be in the bytes as it is.
+    assert.equal(archive.raw.includes("OUTSIDE CANARY"), false);
+    assert.equal(archive.error?.code, "LIGHT_ECONNRESET");
+  } finally {
+    fsp.lstat = lstat;
     await app.close();
     await rm(fixture.baseDir, { recursive: true, force: true });
   }

@@ -7,14 +7,14 @@ import { pipeline } from "node:stream/promises";
 import { lookup } from "mime-types";
 import { z } from "zod";
 import { AppError } from "../lib/errors.js";
-import { assertNameAvailable, isSafeLogicalSegment, keptName, nfc, safeRelativeZipPath, sameName, sameNameIgnoringCase } from "../lib/filename.js";
+import { assertNameAvailable, keptName, nfc, sameName, sameNameIgnoringCase } from "../lib/filename.js";
 import { fileTagSchema, readFileTags, writeFileTags, type FileTag } from "../lib/file-tags.js";
 import { MAX_SQLITE_PAGE, sqliteOverview, sqliteRows } from "../lib/sqlite-preview.js";
 import { isPictureFormat, parseSubtitleName } from "../lib/subtitles.js";
 import { isSystemFile, UPLOAD_PARTIAL } from "../lib/system-files.js";
 import { Thumbnailer, type Crop, type ThumbnailSource } from "../lib/thumbnailer.js";
 import { listZipEntries } from "../lib/zip-archive.js";
-import type { ZipEntry } from "../lib/zip-stream.js";
+import { topLevelNames, type ZipEntry } from "../lib/zip-stream.js";
 import type { AuditService } from "./audit.service.js";
 import { renditionKind, type ImageService } from "./image.service.js";
 import { sharesAreFixed, type PathService, type SafePath } from "./path.service.js";
@@ -478,56 +478,11 @@ export class FsService {
     });
 
     const storage = this.storage;
-    const entriesOf = (safe: SafePath, name: string) => this.zipEntriesOf(safe, name);
+    const names = topLevelNames(sources.map((safe) => nfc(storage.name(safe))));
     async function* entries(): AsyncGenerator<ZipEntry> {
-      // Items picked from different folders can share a name; inside the archive each needs its own.
-      const taken = new Set<string>();
-      for (const safe of sources) {
-        const base = nfc(storage.name(safe));
-        let name = base;
-        for (let copy = 2; taken.has(name); copy += 1) name = `${path.parse(base).name} ${copy}${path.parse(base).ext}`;
-        taken.add(name);
-        yield* entriesOf(safe, name);
-      }
+      for (const [index, safe] of sources.entries()) yield* storage.zipEntries(safe, names[index]!);
     }
-    return { fileName: sources.length === 1 ? `${nfc(storage.name(sources[0]!))}.zip` : "Kago.zip", entries: entries() };
-  }
-
-  /**
-   * A file or a folder and everything in it, as entries of an archive under `name`. Symlinks, and anything whose name
-   * would climb out of the folder it is unpacked into, are left out; `listedOnly` leaves out as well what a folder's
-   * listing does not show.
-   */
-  async *zipEntriesOf(safe: SafePath, name: string, listedOnly = false): AsyncGenerator<ZipEntry> {
-    const storage = this.storage;
-    const paths = this.paths;
-    const shown = (segment: string) => !listedOnly || !isSystemFile(nfc(segment));
-    async function* walkRemote(): AsyncGenerator<ZipEntry> {
-      const stat = await storage.stat(safe);
-      const open = (logicalPath: string) => () => storage.remote.open(safe.root, logicalPath);
-      yield { name, open: open(safe.logicalPath), directory: stat.isDirectory(), size: stat.size, mtime: stat.mtime };
-      if (!stat.isDirectory()) return;
-      for (const entry of await storage.remote.walk(safe.root, safe.logicalPath)) {
-        // A name another system reads a separator in would climb out of the folder it is unpacked into.
-        const segments = safeRelativeZipPath(entry.path);
-        if (!segments || !segments.every(shown)) continue;
-        const logicalPath = path.posix.join(safe.logicalPath, entry.path);
-        yield { name: `${name}/${nfc(entry.path)}`, open: open(logicalPath), directory: entry.directory, size: entry.size, mtime: new Date(entry.mtimeMs) };
-      }
-    }
-    async function* walk(absolutePath: string, logicalPath: string, name: string): AsyncGenerator<ZipEntry> {
-      const stat = await fsp.lstat(absolutePath);
-      if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) return;
-      yield { name, open: () => fs.createReadStream(absolutePath), directory: stat.isDirectory(), size: stat.size, mtime: stat.mtime };
-      if (!stat.isDirectory()) return;
-      for (const child of (await fsp.readdir(absolutePath)).sort()) {
-        const childPath = path.posix.join(logicalPath, child);
-        if (!isSafeLogicalSegment(child) || !shown(child) || paths.isTrash(safe.root, childPath)) continue;
-        yield* walk(path.join(absolutePath, child), childPath, `${name}/${nfc(child)}`);
-      }
-    }
-    if (isRemote(safe.root)) yield* walkRemote();
-    else yield* walk(safe.absolutePath, safe.logicalPath, name);
+    return { fileName: sources.length === 1 ? `${names[0]}.zip` : "Kago.zip", entries: entries() };
   }
 
   async preview(actor: Actor, rootSlug: string, logicalPath: string) {

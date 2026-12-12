@@ -1,4 +1,4 @@
-import { constants as fsConstants, createWriteStream } from "node:fs";
+import { createWriteStream } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { PassThrough, Readable, Transform } from "node:stream";
@@ -9,14 +9,14 @@ import type { Db } from "../db/db.js";
 import { ConvertStopped } from "../lib/convert.js";
 import { AppError, errnoIs, fileSystemRefusal } from "../lib/errors.js";
 import { fileRefSchema } from "../lib/file-ref.js";
-import { isSafeLogicalSegment, nfc, safeRelativeZipPath } from "../lib/filename.js";
+import { nfc, safeRelativeZipPath } from "../lib/filename.js";
 import { id } from "../lib/ids.js";
 import { logger } from "../lib/logger.js";
 import { bytesToCarry, collectPathStats, copyTree, countEntries, freeName, limiter, mergeTree, movePath, nearestFolder, recoverRemoteReplaced, recoverReplaced, removeTree, replacePath, StoredNames, swapIn, swapInRemote, treeConcurrency, assertTargetOutsideSource, type Clash, type FileHooks, type FolderEntry, type PathStats } from "../lib/tree-ops.js";
 import { isZipDirectory, isZipSymlink, openZipArchive, zipEntryName } from "../lib/zip-archive.js";
 import { openEncryptedZipEntry, readZipCipherHead, zipCipherOf, zipPasswordFits, ZipPasswordError, type ZipCipher } from "../lib/zip-crypto.js";
 import { SecretBox } from "../lib/secret-box.js";
-import { zipStream, type ZipEntry, type ZipOptions } from "../lib/zip-stream.js";
+import { topLevelNames, zipStream, type ZipEntry, type ZipOptions } from "../lib/zip-stream.js";
 import { RcloneError, RcloneJobStopped, refusedForPermission, remoteFailure, type RcloneItem, type RcloneStats } from "../storage/rclone-client.js";
 import { classifyRclone, failureOf, RunFailure, trimDetail } from "../lib/failure.js";
 import { runRclone } from "../storage/rclone-daemon.js";
@@ -28,9 +28,9 @@ import { ArchivePasswordService } from "./archive-password.service.js";
 import type { AuditService } from "./audit.service.js";
 import { convertInputSchema, convertJobOptionsSchema, ConvertService, remuxInputSchema, type ConvertInput, type ConvertJobRun, type RemuxInputSpec } from "./convert.service.js";
 import { liesWithin, sharesAreFixed, type PathService, type SafePath } from "./path.service.js";
-import type { Level, PermissionService } from "./permission.service.js";
+import type { PermissionService } from "./permission.service.js";
 import type { PreferenceService } from "./preference.service.js";
-import type { StorageService } from "./storage.service.js";
+import type { SourcedZipEntry, StorageService } from "./storage.service.js";
 import { SyncReport } from "./sync-report.js";
 import { taskChanges, taskKinds } from "./task-kinds.js";
 import { TaskCancelledError, TaskProgress } from "./task-progress.js";
@@ -102,10 +102,6 @@ export const syncOptionsSchema = z.object({
 
 export type SyncEndpoint = z.infer<typeof syncEndpointSchema>;
 export type SyncSpec = { jobId?: string; name: string; source: SyncEndpoint; destination: SyncEndpoint; options: z.infer<typeof syncOptionsSchema> };
-
-type ZipSourcesResult = { sources: Array<{ rootSlug: string; path: string }> };
-type PlannedZipEntry = { entry: ZipEntry; safe: SafePath; logicalPath: string; absolutePath?: string };
-type PlannedZipSource = { safe: SafePath; entries: PlannedZipEntry[] };
 
 /** A service that owns the saved jobs some tasks are runs of, and runs such a task's job again in its place. */
 type JobRetry = { retryRun(actor: Actor, task: FileTask): Promise<FileTask | null> };
@@ -882,7 +878,13 @@ export class TaskService {
     this.permissions.require(actor, "edit", dest.root, path.posix.dirname(dest.logicalPath));
     const folder = await this.paths.resolveExisting(destination.rootSlug, path.posix.dirname(dest.logicalPath));
     await this.storage.assertNameAvailable(folder, this.storage.name(dest));
-    const zipped = await this.zipSources(task, actor, progress, "view", dest, {
+    const sources: SafePath[] = [];
+    for (const source of JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>) {
+      const safe = await this.paths.resolveExisting(source.rootSlug, source.path);
+      this.permissions.require(actor, "view", safe.root, safe.logicalPath);
+      sources.push(safe);
+    }
+    await this.writeZip(progress, actor, sources, dest, {
       level: level ? zipLevels[level] : undefined,
       encryption,
       password: password ? this.secrets().open(password) : undefined
@@ -893,7 +895,7 @@ export class TaskService {
       action: "compress",
       rootId: dest.root.id,
       path: dest.logicalPath,
-      target: { taskId: task.id, sources: zipped.sources, level, encryption: password ? encryption : undefined },
+      target: { taskId: task.id, sources: sources.map((safe) => ({ rootSlug: safe.root.slug, path: safe.logicalPath })), level, encryption: password ? encryption : undefined },
       result: "success"
     });
     if (password) this.forgetPassword(task.id, { ...destination, options: { level, encryption } });
@@ -904,103 +906,35 @@ export class TaskService {
     this.db.prepare("UPDATE tasks SET destination = ? WHERE id = ?").run(JSON.stringify(destination), taskId);
   }
 
-  private async zipSources(task: FileTask, actor: Actor, progress: TaskProgress, sourceLevel: Level, target: SafePath, options: ZipOptions = {}): Promise<ZipSourcesResult> {
-    const sources = JSON.parse(task.sources_json) as Array<{ rootSlug: string; path: string }>;
-    const resolved: SafePath[] = [];
-    for (const source of sources) {
-      const safe = await this.paths.resolveExisting(source.rootSlug, source.path);
-      this.permissions.require(actor, sourceLevel, safe.root, safe.logicalPath);
-      resolved.push(safe);
-    }
-    return this.zipSourcesStreamed(progress, resolved, target, actor, sourceLevel, options);
-  }
-
-  /** The archive is planned whole before it is written; file data stays streamed from its source. */
-  private async zipSourcesStreamed(progress: TaskProgress, sources: SafePath[], target: SafePath, actor: Actor, sourceLevel: Level, options: ZipOptions): Promise<ZipSourcesResult> {
-    const operations: PlannedZipSource[] = [];
-    const taken = new Set<string>();
+  /** The archive is planned whole before it is written, so the task can tell how far along it is; file data stays streamed from its source. */
+  private async writeZip(progress: TaskProgress, actor: Actor, sources: SafePath[], target: SafePath, options: ZipOptions): Promise<void> {
+    const planned: Array<{ safe: SafePath; entries: SourcedZipEntry[] }> = [];
     let totalBytes = 0;
     const found = progress.counter();
-    const addEntry = (safe: SafePath, logicalPath: string, name: string, directory: boolean, size: number, mtime: Date, absolutePath?: string) => {
-      const entry: ZipEntry = { name, open: async () => Readable.from([]), directory, size, mtime };
-      if (!directory) totalBytes += size;
-      found(directory ? 0 : 1, size);
-      return { entry, safe, logicalPath, absolutePath } satisfies PlannedZipEntry;
-    };
-
-    for (const safe of sources) {
-      this.permissions.require(actor, sourceLevel, safe.root, safe.logicalPath);
-      const base = nfc(this.storage.name(safe));
-      let name = base;
-      for (let copy = 2; taken.has(name); copy += 1) name = `${path.parse(base).name} ${copy}${path.parse(base).ext}`;
-      taken.add(name);
-
-      const entries: PlannedZipEntry[] = [];
-      if (isRemote(safe.root)) {
-        const rootEntry = await this.storage.stat(safe);
-        if (!rootEntry) throw new AppError(404, "Path not found", "PATH_NOT_FOUND");
-        entries.push(addEntry(safe, safe.logicalPath, name, rootEntry.isDirectory(), rootEntry.isDirectory() ? 0 : rootEntry.size, rootEntry.mtime));
-        if (rootEntry.isDirectory()) {
-          // The remote lists a folder in one go, and says nothing until it has.
-          found(0, 0);
-          for (const child of await this.storage.remote.walk(safe.root, safe.logicalPath)) {
-            const segments = safeRelativeZipPath(child.path);
-            if (!segments || segments.length === 0) continue;
-            entries.push(addEntry(
-              safe,
-              path.posix.join(safe.logicalPath, ...segments),
-              `${name}/${segments.map(nfc).join("/")}`,
-              child.directory,
-              child.directory ? 0 : child.size,
-              new Date(child.mtimeMs)
-            ));
-          }
-        }
-      } else {
-        const collectLocal = async (absolutePath: string, logicalPath: string, entryName: string): Promise<void> => {
-          const stat = await fsp.lstat(absolutePath);
-          if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) return;
-          const directory = stat.isDirectory();
-          entries.push(addEntry(safe, logicalPath, entryName, directory, directory ? 0 : stat.size, stat.mtime, absolutePath));
-          if (!directory) return;
-          for (const child of (await fsp.readdir(absolutePath)).sort()) {
-            if (!isSafeLogicalSegment(child) || this.paths.isTrash(safe.root, path.posix.join(logicalPath, child))) continue;
-            const normalized = nfc(child);
-            await collectLocal(path.join(absolutePath, child), path.posix.join(logicalPath, normalized), `${entryName}/${normalized}`);
-          }
-        };
-        await collectLocal(safe.absolutePath, safe.logicalPath, name);
+    const names = topLevelNames(sources.map((safe) => nfc(this.storage.name(safe))));
+    for (const [index, safe] of sources.entries()) {
+      const entries: SourcedZipEntry[] = [];
+      for await (const entry of this.storage.zipEntries(safe, names[index]!)) {
+        entries.push(entry);
+        totalBytes += entry.size;
+        found(entry.directory ? 0 : 1, entry.size);
       }
-      operations.push({ safe, entries });
+      planned.push({ safe, entries });
     }
 
-    progress.totals(operations.length, totalBytes);
-    const service = this;
+    progress.totals(planned.length, totalBytes);
+    const permissions = this.permissions;
     async function* entries(): AsyncGenerator<ZipEntry> {
-      for (const operation of operations) {
-        progress.show(operation.safe.logicalPath);
-        for (const planned of operation.entries) {
+      for (const { safe, entries } of planned) {
+        progress.show(safe.logicalPath);
+        for (const entry of entries) {
           yield {
-            ...planned.entry,
+            ...entry,
             open: async () => {
               // The archive can take a long while to write, and the rule that allowed it may be gone by now.
-              service.permissions.require(actor, sourceLevel, planned.safe.root, planned.logicalPath);
-              progress.quiet.show(planned.logicalPath);
-              let source: Readable;
-              if (planned.absolutePath) {
-                const stat = await fsp.lstat(planned.absolutePath);
-                if (stat.isSymbolicLink() || !stat.isFile()) throw new AppError(403, "Symlink paths are not allowed", "SYMLINK_FORBIDDEN");
-                const handle = await fsp.open(planned.absolutePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0));
-                if (!(await handle.stat()).isFile()) {
-                  await handle.close();
-                  throw new AppError(403, "Symlink paths are not allowed", "SYMLINK_FORBIDDEN");
-                }
-                source = handle.createReadStream();
-              } else {
-                const stat = await service.storage.remote.stat(planned.safe.root, planned.logicalPath);
-                if (!stat || stat.directory) throw new AppError(404, "Path not found", "PATH_NOT_FOUND");
-                source = await service.storage.remote.open(planned.safe.root, planned.logicalPath);
-              }
+              permissions.require(actor, "view", safe.root, entry.logicalPath);
+              progress.quiet.show(nfc(entry.logicalPath));
+              const source = await entry.open();
               return Readable.from((async function* () {
                 for await (const chunk of source) {
                   progress.bytes(Buffer.byteLength(chunk));
@@ -1027,7 +961,6 @@ export class TaskService {
         throw error;
       }
     }
-    return { sources: sources.map((safe) => ({ rootSlug: safe.root.slug, path: safe.logicalPath })) };
   }
 
   async runExtract(task: FileTask, actor: Actor, progress: TaskProgress): Promise<void> {

@@ -159,7 +159,7 @@ export class PathService {
 }
 
 /** Whether the path is, or lies in, the trash folder at the top of a local location. A disk that does not mind the case finds it under any. */
-const isLocalTrash = (logicalPath: string) => logicalPath.split("/").find(Boolean)?.toLowerCase() === TRASH_FOLDER;
+export const isLocalTrash = (logicalPath: string) => logicalPath.split("/").find(Boolean)?.toLowerCase() === TRASH_FOLDER;
 
 
 /**

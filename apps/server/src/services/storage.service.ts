@@ -1,12 +1,15 @@
-import fs from "node:fs";
+import fs, { constants as fsConstants } from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
-import { AppError } from "../lib/errors.js";
+import { promisify } from "node:util";
+import { AppError, errnoIs } from "../lib/errors.js";
 import { readFileTags, writeFileTags, type FileTag } from "../lib/file-tags.js";
-import { sameName } from "../lib/filename.js";
+import { isSafeLogicalSegment, nfc, safeRelativeZipPath, sameName } from "../lib/filename.js";
+import { isSystemFile } from "../lib/system-files.js";
+import type { ZipEntry } from "../lib/zip-stream.js";
 import { isRemote, type RemoteStorage } from "../storage/remote-storage.js";
-import type { SafePath } from "./path.service.js";
+import { isLocalTrash, type SafePath } from "./path.service.js";
 
 /** What Kago needs to know of a file wherever it is kept. Satisfied by `fs.Stats`. */
 export type FileStat = { size: number; mtimeMs: number; mtime: Date; isFile(): boolean; isDirectory(): boolean };
@@ -19,6 +22,9 @@ export const localSource = (absolutePath: string, stat: { size: number; mtimeMs:
   mtimeMs: stat.mtimeMs,
   open: (range) => fs.createReadStream(absolutePath, range)
 });
+
+/** An entry of an archive of what a location holds, with the path in the location it is read from. */
+export type SourcedZipEntry = ZipEntry & { logicalPath: string };
 
 /**
  * The few things done alike to a file on disk and to one in a remote location.
@@ -98,5 +104,62 @@ export class StorageService {
       throw new AppError(409, "Target already exists", "TARGET_EXISTS");
     }
   }
+
+  /**
+   * A file or a folder and everything in it, as entries of an archive under `name`, each read only when the archive
+   * comes to it. Symlinks, and anything whose name would climb out of the folder it is unpacked into, are left out;
+   * `listedOnly` leaves out as well what a folder's listing does not show.
+   */
+  async *zipEntries(safe: SafePath, name: string, listedOnly = false): AsyncGenerator<SourcedZipEntry> {
+    const shown = (segment: string) => !listedOnly || !isSystemFile(nfc(segment));
+    if (isRemote(safe.root)) {
+      const stat = await this.stat(safe);
+      const open = (logicalPath: string) => () => this.remote.open(safe.root, logicalPath);
+      yield { name, logicalPath: safe.logicalPath, open: open(safe.logicalPath), directory: stat.isDirectory(), size: stat.isDirectory() ? 0 : stat.size, mtime: stat.mtime };
+      if (!stat.isDirectory()) return;
+      for (const entry of await this.remote.walk(safe.root, safe.logicalPath)) {
+        // A name another system reads a separator in would climb out of the folder it is unpacked into.
+        const segments = safeRelativeZipPath(entry.path);
+        if (!segments || !segments.every(shown)) continue;
+        const logicalPath = path.posix.join(safe.logicalPath, entry.path);
+        yield { name: `${name}/${nfc(entry.path)}`, logicalPath, open: open(logicalPath), directory: entry.directory, size: entry.size, mtime: new Date(entry.mtimeMs) };
+      }
+      return;
+    }
+    async function* walk(absolutePath: string, logicalPath: string, name: string): AsyncGenerator<SourcedZipEntry> {
+      const stat = await fsp.lstat(absolutePath);
+      if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) return;
+      yield { name, logicalPath, open: () => openLocalFile(absolutePath), directory: stat.isDirectory(), size: stat.isDirectory() ? 0 : stat.size, mtime: stat.mtime };
+      if (!stat.isDirectory()) return;
+      for (const child of (await fsp.readdir(absolutePath)).sort()) {
+        const childPath = path.posix.join(logicalPath, child);
+        if (!isSafeLogicalSegment(child) || !shown(child) || isLocalTrash(childPath)) continue;
+        yield* walk(path.join(absolutePath, child), childPath, `${name}/${nfc(child)}`);
+      }
+    }
+    yield* walk(safe.absolutePath, safe.logicalPath, name);
+  }
 }
 
+/**
+ * Opens a file on disk to be read, refusing what is not a file by the time it is opened: what was looked at may have
+ * been swapped since for a symlink that leads out of the location, or for a pipe that would hold the open until
+ * something wrote to it.
+ */
+async function openLocalFile(absolutePath: string): Promise<Readable> {
+  const notAFile = () => new AppError(403, "Symlink paths are not allowed", "SYMLINK_FORBIDDEN");
+  // A descriptor rather than a FileHandle: an archive opens its files one after another, and a FileHandle's reads cost more each.
+  const fd = await openFile(absolutePath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0)).catch((error: unknown) => {
+    throw errnoIs(error, "ELOOP") ? notAFile() : error;
+  });
+  try {
+    if (!(await fileStat(fd)).isFile()) throw notAFile();
+  } catch (error) {
+    fs.close(fd, () => undefined);
+    throw error;
+  }
+  return fs.createReadStream("", { fd });
+}
+
+const openFile = promisify(fs.open);
+const fileStat = promisify(fs.fstat);

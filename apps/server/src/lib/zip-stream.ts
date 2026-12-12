@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import path from "node:path";
 import { Transform, pipeline, type Readable } from "node:stream";
 import zlib from "node:zlib";
 import { aesCounterStream, aesKeys, zipCryptoKeys } from "./zip-crypto.js";
@@ -49,6 +50,17 @@ const FLAG_ENCRYPTED = 0x0001;
 const METHOD_STORE = 0;
 const METHOD_DEFLATE = 8;
 const METHOD_AES = 99;
+
+/** Names for what goes side by side at the top of an archive: things picked from different folders can share one, and inside it each needs its own. */
+export function topLevelNames(names: string[]): string[] {
+  const taken = new Set<string>();
+  return names.map((base) => {
+    let name = base;
+    for (let copy = 2; taken.has(name); copy += 1) name = `${path.parse(base).name} ${copy}${path.parse(base).ext}`;
+    taken.add(name);
+    return name;
+  });
+}
 
 /**
  * Writes a zip as it reads the files, so an archive of any size can be sent without first existing on disk or in memory.

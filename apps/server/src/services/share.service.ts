@@ -437,7 +437,7 @@ export class ShareService {
       const name = nameOf(target);
       const entries: ZipEntry[] = [];
       let bytes = 0;
-      for await (const entry of this.files.zipEntriesOf(target, name, true)) {
+      for await (const entry of this.storage.zipEntries(target, name, true)) {
         entries.push(entry);
         if (!entry.directory) bytes += entry.size;
         if (entries.length > SHARE_ZIP_ENTRIES || bytes > SHARE_ZIP_BYTES) {
