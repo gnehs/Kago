@@ -25,6 +25,7 @@ import type { Actor } from "./types.js";
 import type { FileItem as ListedItem, FileMeta, FolderListing as Listing } from "@kago/contract";
 import type { EventPublisher, FsChanged } from "../ws/events.js";
 import { fileRefSchema } from "../lib/file-ref.js";
+import { isRemote } from "../storage/remote-storage.js";
 
 /** Subtitles are read whole by the player; anything larger is not a text subtitle. */
 const MAX_SUBTITLE_BYTES = 16 * 1024 * 1024;
@@ -188,12 +189,12 @@ export class FsService {
     this.permissions.require(actor, "view", safe.root, safe.logicalPath);
     if (!(await this.storage.stat(safe)).isDirectory()) throw new AppError(400, "Path is not a folder", "NOT_FOLDER");
     // Where the folders listed are a server's shares, nothing can be added beside them or done to them.
-    const fixed = this.storage.isRemote(safe) && this.storage.remote.isFixed(safe.root, path.posix.join(safe.logicalPath, "child"));
+    const fixed = isRemote(safe.root) && this.storage.remote.isFixed(safe.root, path.posix.join(safe.logicalPath, "child"));
     return { safe, readonly: Boolean(safe.root.readonly) || fixed };
   }
 
   private batches(safe: SafePath, readonly: boolean, signal?: AbortSignal): AsyncGenerator<ListedItem[]> {
-    return this.storage.isRemote(safe) ? this.remoteBatches(safe, readonly) : this.localBatches(safe, readonly, signal);
+    return isRemote(safe.root) ? this.remoteBatches(safe, readonly) : this.localBatches(safe, readonly, signal);
   }
 
   private async *localBatches(safe: SafePath, readonly: boolean, signal?: AbortSignal): AsyncGenerator<ListedItem[]> {
@@ -271,7 +272,7 @@ export class FsService {
   async meta(actor: Actor, rootSlug: string, logicalPath: string): Promise<FileMeta> {
     const safe = await this.paths.resolveExisting(rootSlug, logicalPath);
     this.permissions.require(actor, "view", safe.root, safe.logicalPath);
-    if (this.storage.isRemote(safe)) {
+    if (isRemote(safe.root)) {
       const remote = await this.storage.stat(safe);
       const remoteName = this.storage.name(safe);
       const tags = await this.storage.remote.fileTags(safe.root, path.posix.dirname(safe.logicalPath), [remoteName]);
@@ -309,7 +310,7 @@ export class FsService {
   async size(actor: Actor, rootSlug: string, logicalPath: string, signal?: AbortSignal): Promise<{ bytes: number; count: number }> {
     const safe = await this.paths.resolveExisting(rootSlug, logicalPath);
     this.permissions.require(actor, "view", safe.root, safe.logicalPath);
-    if (this.storage.isRemote(safe)) return this.storage.remote.size(safe.root, safe.logicalPath, (await this.storage.stat(safe)).isDirectory(), signal);
+    if (isRemote(safe.root)) return this.storage.remote.size(safe.root, safe.logicalPath, (await this.storage.stat(safe)).isDirectory(), signal);
     const stat = await fsp.lstat(safe.absolutePath);
     if (!stat.isDirectory()) return { bytes: stat.size, count: 1 };
 
@@ -353,7 +354,7 @@ export class FsService {
       return words.every((word) => folded.includes(word));
     };
     const state = { truncated: false };
-    const batches = this.storage.isRemote(safe) ? this.remoteSearch(safe, matches, state) : this.localSearch(safe, readonly, matches, state, signal);
+    const batches = isRemote(safe.root) ? this.remoteSearch(safe, matches, state) : this.localSearch(safe, readonly, matches, state, signal);
     return { rootSlug: safe.root.slug, path: safe.logicalPath, readonly, batches, state };
   }
 
@@ -420,7 +421,7 @@ export class FsService {
     const tags = input.tags.filter((tag, index) => input.tags.findIndex((other) => other.name === tag.name) === index);
     try {
       // Tags are kept on the file itself. Of the remotes, only an SMB server has a place for them.
-      if (this.storage.isRemote(safe)) await this.storage.remote.setFileTags(safe.root, safe.logicalPath, tags);
+      if (isRemote(safe.root)) await this.storage.remote.setFileTags(safe.root, safe.logicalPath, tags);
       else await writeFileTags(path.dirname(safe.absolutePath), path.basename(safe.absolutePath), tags, await fsp.realpath(safe.root.base_path));
     } catch {
       throw new AppError(500, "This location cannot store tags", "TAGS_UNSUPPORTED");
@@ -525,7 +526,7 @@ export class FsService {
         yield* walk(path.join(absolutePath, child), childPath, `${name}/${nfc(child)}`);
       }
     }
-    if (storage.isRemote(safe)) yield* walkRemote();
+    if (isRemote(safe.root)) yield* walkRemote();
     else yield* walk(safe.absolutePath, safe.logicalPath, name);
   }
 
@@ -561,7 +562,7 @@ export class FsService {
       throw new AppError(409, "The file was changed by someone else", "FILE_CHANGED");
     }
     // Written in place rather than swapped in: the file keeps its owner, mode, hard links and the tags stored on it.
-    if (this.storage.isRemote(safe)) await this.storage.remote.write(safe.root, safe.logicalPath, Readable.from([Buffer.from(input.content, "utf8")]));
+    if (isRemote(safe.root)) await this.storage.remote.write(safe.root, safe.logicalPath, Readable.from([Buffer.from(input.content, "utf8")]));
     else await fsp.writeFile(safe.absolutePath, input.content, "utf8");
     this.audit.write({
       actorType: "user",
@@ -599,7 +600,7 @@ export class FsService {
   /** The subtitle files lying next to a video that are named after it. */
   async subtitles(actor: Actor, rootSlug: string, logicalPath: string) {
     const video = await this.preview(actor, rootSlug, logicalPath);
-    if (this.storage.isRemote(video.safe)) return this.remoteSubtitles(video.safe);
+    if (isRemote(video.safe.root)) return this.remoteSubtitles(video.safe);
     const folder = path.dirname(video.safe.absolutePath);
     const videoName = path.basename(video.safe.absolutePath);
     const names = await fsp.readdir(folder);
@@ -655,7 +656,7 @@ export class FsService {
     else if (occupant && !occupant.directory && conflict === "replace") await this.removeFile(parent, occupant.name);
     const targetLogical = path.posix.join(parent.logicalPath, name);
     const target = await this.paths.resolveForCreate(rootSlug, targetLogical);
-    if (this.storage.isRemote(parent)) {
+    if (isRemote(parent.root)) {
       await this.storage.assertNameAvailable(parent, this.storage.name(target));
       await this.storage.remote.mkdir(target.root, target.logicalPath);
     } else {
@@ -693,7 +694,7 @@ export class FsService {
       this.changed(source.root.slug, [path.posix.dirname(source.logicalPath)], target.logicalPath === source.logicalPath ? [] : [source.logicalPath]);
       return this.meta(actor, rootSlug, target.logicalPath);
     };
-    if (this.storage.isRemote(source)) {
+    if (isRemote(source.root)) {
       if (source.logicalPath === "/") throw new AppError(400, "Invalid path", "INVALID_PATH");
       if (this.storage.remote.isFixed(source.root, source.logicalPath)) throw sharesAreFixed();
       const parent = await this.paths.resolveExisting(rootSlug, path.posix.dirname(source.logicalPath));
@@ -733,7 +734,7 @@ export class FsService {
       const target = await this.paths.resolveForCreate(rootSlug, path.posix.join(path.posix.dirname(source.logicalPath), item.name));
       moves.push({ source, target, id: source.logicalPath, at: source.logicalPath, directory: false });
     }
-    const remote = this.storage.isRemote(moves[0]!.source);
+    const remote = isRemote(moves[0]!.source.root);
     // On disk an entry is known by what it is rather than by its spelling, which a volume may take more than one of.
     const identity = async (absolutePath: string) => {
       const stat = await fsp.lstat(absolutePath).catch(() => null);
@@ -929,7 +930,7 @@ export class FsService {
     if (!stat.isFile() || stat.size === 0) return null;
     const contentType = String(lookup(safe.logicalPath) || "application/octet-stream");
     const extension = path.extname(safe.logicalPath).slice(1).toLowerCase();
-    const remote = this.storage.isRemote(safe);
+    const remote = isRemote(safe.root);
     // ffmpeg reads a remote picture or video over the wire; everything else that draws needs the file on disk.
     const onDisk = () => this.storage.localFile(safe, stat).catch(() => undefined);
     // HEIF and camera RAW are drawn from the JPEG made of them: a HEIF is a grid of tiles, a RAW holds its picture inside.
@@ -1022,7 +1023,7 @@ export class FsService {
     if (rendition) {
       const file = await this.storage.localFile(safe, stat);
       picture = await this.images?.rendition(file, stat);
-    } else picture = this.storage.isRemote(safe) ? this.storage.mediaInput(safe) : safe.absolutePath;
+    } else picture = isRemote(safe.root) ? this.storage.mediaInput(safe) : safe.absolutePath;
     if (!picture || !(await this.thumbnailer.convert(picture, copy.target, copy.edge, copy.square))) throw new AppError(422, "The picture could not be converted", "PICTURE_FAILED");
     this.audit.write({ actorType: "user", actorId: actor.id, action: copy.action, rootId: safe.root.id, path: safe.logicalPath, result: "success" });
   }
@@ -1032,18 +1033,18 @@ export class FsService {
     const found = (await this.storage.names(parent)).find((entry) => sameName(entry, name));
     if (found === undefined) return null;
     const logicalPath = path.posix.join(parent.logicalPath, found);
-    const directory = this.storage.isRemote(parent) ? Boolean((await this.storage.remote.stat(parent.root, logicalPath))?.directory) : (await fsp.lstat(path.join(parent.absolutePath, found))).isDirectory();
+    const directory = isRemote(parent.root) ? Boolean((await this.storage.remote.stat(parent.root, logicalPath))?.directory) : (await fsp.lstat(path.join(parent.absolutePath, found))).isDirectory();
     return { name: found, directory };
   }
 
   private async removeFile(parent: SafePath, name: string): Promise<void> {
-    if (this.storage.isRemote(parent)) await this.storage.remote.remove(parent.root, path.posix.join(parent.logicalPath, name), false);
+    if (isRemote(parent.root)) await this.storage.remote.remove(parent.root, path.posix.join(parent.logicalPath, name), false);
     else await fsp.unlink(path.join(parent.absolutePath, name));
   }
 
   /** Stores an uploaded stream in place of the file at `target`; the one there goes only once the new one has arrived whole. */
   private async replaceFile(parent: SafePath, target: SafePath, stream: NodeJS.ReadableStream): Promise<void> {
-    if (this.storage.isRemote(parent)) {
+    if (isRemote(parent.root)) {
       await this.storage.remote.write(target.root, target.logicalPath, Readable.from(stream));
       return;
     }
@@ -1053,7 +1054,7 @@ export class FsService {
 
   /** Stores an uploaded stream as a file that was not there before. */
   private async writeNewFile(parent: SafePath, target: SafePath, stream: NodeJS.ReadableStream): Promise<void> {
-    if (this.storage.isRemote(parent)) {
+    if (isRemote(parent.root)) {
       await this.storage.assertNameAvailable(parent, this.storage.name(target));
       await this.storage.remote.write(target.root, target.logicalPath, Readable.from(stream));
       return;

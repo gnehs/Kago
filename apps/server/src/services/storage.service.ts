@@ -27,10 +27,6 @@ export const localSource = (absolutePath: string, stat: { size: number; mtimeMs:
 export class StorageService {
   constructor(readonly remote: RemoteStorage) {}
 
-  isRemote(safe: SafePath): boolean {
-    return isRemote(safe.root);
-  }
-
   async stat(safe: SafePath): Promise<FileStat> {
     if (!isRemote(safe.root)) return fsp.stat(safe.absolutePath);
     const entry = safe.entry ?? (await this.remote.stat(safe.root, safe.logicalPath));

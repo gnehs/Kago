@@ -22,6 +22,7 @@ import type { Level, PermissionService } from "./permission.service.js";
 import type { Actor } from "./types.js";
 import type { EventPublisher } from "../ws/events.js";
 import { fileRefSchema } from "../lib/file-ref.js";
+import { isRemote } from "../storage/remote-storage.js";
 
 export const shareSchema = fileRefSchema.extend({
   mode: z.enum(["view_only", "download", "upload_only"]),
@@ -520,7 +521,7 @@ export class ShareService {
     }
     const prefix = base.logicalPath === "/" ? "/" : `${base.logicalPath}/`;
     if (!target.logicalPath.startsWith(prefix)) throw notFound();
-    if (!this.storage.isRemote(target)) {
+    if (!isRemote(target.root)) {
       const inside = path.relative(base.absolutePath, target.absolutePath);
       if (!inside || inside.startsWith("..") || path.isAbsolute(inside)) throw notFound();
     }
