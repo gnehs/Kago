@@ -659,6 +659,8 @@ export const ja: Dictionary = {
   "Show desktop": "デスクトップを表示",
   "Restore all windows": "すべてのウィンドウを元に戻す",
   "Open windows": "開いているウィンドウ",
+  "Desktop": "デスクトップ",
+  "{count} window | {count} windows": "{count} 個のウィンドウ",
   "Sign out": "ログアウト",
   "{count} task in progress | {count} tasks in progress": "{count} 件のタスクを実行中",
   "See all tasks": "すべてのタスクを見る",

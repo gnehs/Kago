@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CircleUserRound, Info, ListChecks, LogOut, Search, Settings } from "lucide-react";
+import { ChevronDown, CircleUserRound, Info, ListChecks, LogOut, Search, Settings, X } from "lucide-react";
 import { api } from "@/api/client";
 import { useRoots, useTasks } from "@/api/hooks";
 import { avatarUrl, KagoAvatar } from "@/components/kago/avatar";
@@ -18,13 +18,14 @@ import { useClearFinishedTasks } from "@/features/tasks/useClearFinishedTasks";
 import { formatDuration, formatSize } from "@/lib/format";
 import { groupTasks } from "@/lib/taskLayout";
 import { displayPath } from "@/lib/paths";
+import { useCompact } from "@/lib/useCompact";
 import { cn } from "@/lib/utils";
 import { ExternalAppGlyph } from "@/components/kago/external-app-icon";
 import { FileIcon } from "@/components/kago/file-icon";
 import { appIcons } from "@/features/windows/AppWindow";
 import { uploadsTotal, useUploadStore } from "@/stores/uploads";
-import { activeWindowId, fileWindows, folderTitle, minimizeWindows, useWorkspaceStore } from "@/stores/workspace";
-import type { Actor } from "@/types/kago";
+import { activeWindowId, fileWindows, folderTitle, minimizeWindows, requestCloseWindow, useWorkspaceStore, type AppWindow, type ExternalWindow, type PreviewWindow } from "@/stores/workspace";
+import type { Actor, FileWindow } from "@/types/kago";
 import { t } from "@/lib/i18n";
 
 /** The workspace's only chrome: open windows on the left, status and account on the right. */
@@ -35,8 +36,8 @@ export function TopBar({ user, onOpenPalette }: { user: Actor; onOpenPalette: ()
   const focusedId = useWorkspaceStore(activeWindowId);
   const ordered = [...windows, ...appWindows, ...previewWindows].sort((a, b) => a.createdAt - b.createdAt);
   const anyVisible = ordered.some((window) => !window.minimized);
-  const roots = useRoots().data;
-  const rootName = (slug: string) => roots?.find((root) => root.slug === slug)?.name ?? slug;
+  const windowPlace = useWindowPlace();
+  const compact = useCompact();
 
   /** Taskbar behaviour: restore or focus a window, or minimize it when it is already in front. */
   function activate(window: { id: string }) {
@@ -62,45 +63,149 @@ export function TopBar({ user, onOpenPalette }: { user: Actor; onOpenPalette: ()
   }
 
   return (
-    <header className="kago-topbar z-[1] flex h-10 shrink-0 items-center gap-1 border-b border-line-strong px-2">
+    <header className="kago-topbar z-[1] flex h-10 shrink-0 items-center gap-1 border-b border-line-strong px-2 pointer-coarse:h-12">
       <KagoTooltip label={anyVisible ? t("Show desktop") : t("Restore all windows")}>
-        <button className="flex h-7 shrink-0 items-center gap-2 rounded-md pr-2.5 pl-1.5 font-semibold outline-none kago-flat focus-ring" onClick={toggleDesktop}>
+        <button aria-label="Kago" className="flex h-7 shrink-0 items-center gap-2 rounded-md pr-2.5 pl-1.5 font-semibold outline-none kago-flat focus-ring pointer-coarse:h-9 max-sm:pr-1.5" onClick={toggleDesktop}>
           <BrandMark className="size-5" />
-          Kago
+          <span className="max-sm:hidden">Kago</span>
         </button>
       </KagoTooltip>
 
-      <nav aria-label={t("Open windows")} className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-hidden px-1">
-        {ordered.map((window) => (
-          <KagoTooltip key={window.id} label={"rootSlug" in window ? displayPath(rootName(window.rootSlug), window.logicalPath) : "preview" in window ? displayPath(rootName(window.preview.rootSlug), window.preview.item.path) : window.title}>
-            <button
-              data-dock={window.id}
-              aria-pressed={window.id === focusedId}
-              className={cn(
-                "flex h-7 max-w-40 min-w-0 items-center gap-1.5 rounded-md px-2 outline-none focus-ring",
-                window.id === focusedId ? "kago-raised" : "kago-flat text-muted",
-                window.minimized && "text-muted [&_svg]:grayscale [&_img]:grayscale"
-              )}
-              onClick={() => activate(window)}
-            >
-              {"app" in window ? (window.app === "external" ? <ExternalAppGlyph icon={window.external.icon} /> : appIcons[window.app]) : "preview" in window ? <FileIcon item={window.preview.item} /> : <FileIcon item={{ kind: "folder", type: "", name: "" }} />}
-              <span className="truncate">{"rootSlug" in window ? folderTitle(window.rootSlug, window.logicalPath) : window.title}</span>
-            </button>
-          </KagoTooltip>
-        ))}
-      </nav>
+      {/* Held upright, a phone has room for the name of one window: the rest are a tap away, in a list as wide as the screen. */}
+      {compact ? (
+        <div className="flex min-w-0 flex-1 px-1">
+          <WindowSwitcher windows={ordered} focusedId={focusedId} anyVisible={anyVisible} onToggleDesktop={toggleDesktop} />
+        </div>
+      ) : (
+        <nav aria-label={t("Open windows")} className="flex h-full min-w-0 flex-1 items-center gap-1 overflow-hidden px-1">
+          {ordered.map((window) => (
+            <KagoTooltip key={window.id} label={windowPlace(window)}>
+              <button
+                data-dock={window.id}
+                aria-pressed={window.id === focusedId}
+                className={cn(
+                  "flex h-7 max-w-40 min-w-0 items-center gap-1.5 rounded-md px-2 outline-none focus-ring pointer-coarse:h-9",
+                  window.id === focusedId ? "kago-raised" : "kago-flat text-muted",
+                  window.minimized && "text-muted [&_svg]:grayscale [&_img]:grayscale"
+                )}
+                onClick={() => activate(window)}
+              >
+                {windowIcon(window)}
+                <span className="truncate">{windowTitle(window)}</span>
+              </button>
+            </KagoTooltip>
+          ))}
+        </nav>
+      )}
 
       <button
-        className="kago-well flex h-7 shrink-0 items-center gap-2 rounded-full pr-2.5 pl-2.5 text-muted outline-none hover:text-ink focus-ring"
+        aria-label={t("Quick open")}
+        className="kago-well flex h-7 shrink-0 items-center gap-2 rounded-full pr-2.5 pl-2.5 text-muted outline-none hover:text-ink focus-ring pointer-coarse:h-9"
         onClick={onOpenPalette}
       >
         <Search className="size-3.5" />
         <span className="hidden sm:inline">{t("Quick open")}</span>
-        <kbd className="font-sans text-xs">⌘K</kbd>
+        <kbd className="font-sans text-xs pointer-coarse:hidden">⌘K</kbd>
       </button>
       <TaskStatus />
       <UserMenu user={user} />
     </header>
+  );
+}
+
+type OpenWindow = FileWindow | AppWindow | ExternalWindow | PreviewWindow;
+
+/** The name a window goes by on the bar. */
+const windowTitle = (window: OpenWindow) => ("rootSlug" in window ? folderTitle(window.rootSlug, window.logicalPath) : window.title);
+
+function windowIcon(window: OpenWindow) {
+  if ("app" in window) return window.app === "external" ? <ExternalAppGlyph icon={window.external.icon} /> : appIcons[window.app];
+  if ("preview" in window) return <FileIcon item={window.preview.item} />;
+  return <FileIcon item={{ kind: "folder", type: "", name: "" }} />;
+}
+
+/** Where a window stands, spelled out: the whole path of a folder or a file, the title of anything else. */
+function useWindowPlace() {
+  const roots = useRoots().data;
+  const rootName = (slug: string) => roots?.find((root) => root.slug === slug)?.name ?? slug;
+  return (window: OpenWindow) => ("rootSlug" in window ? displayPath(rootName(window.rootSlug), window.logicalPath) : "preview" in window ? displayPath(rootName(window.preview.rootSlug), window.preview.item.path) : window.title);
+}
+
+/**
+ * The open windows on a phone: the one in front by name, and how many there are, as a browser counts its tabs.
+ * Its list brings any of them to the front or closes it; the desktop is shown and brought back from its foot.
+ */
+function WindowSwitcher({ windows, focusedId, anyVisible, onToggleDesktop }: { windows: OpenWindow[]; focusedId: string | null; anyVisible: boolean; onToggleDesktop: () => void }) {
+  const [open, setOpen] = useState(false);
+  const windowPlace = useWindowPlace();
+  const front = anyVisible ? windows.find((window) => window.id === focusedId) : undefined;
+  if (windows.length === 0) return null;
+
+  function bringForward(window: OpenWindow) {
+    const store = useWorkspaceStore.getState();
+    store.updateWindow(window.id, { minimized: false });
+    store.focusWindow(window.id);
+    setOpen(false);
+  }
+
+  return (
+    <KagoPopover
+      label={t("Open windows")}
+      open={open}
+      onOpenChange={setOpen}
+      wide
+      raised={Boolean(front)}
+      align="start"
+      sideOffset={10}
+      className="max-w-full min-w-0 pointer-coarse:h-9"
+      panelClassName="flex w-80 flex-col gap-2"
+      panel={
+        <>
+          <header className="flex h-6 shrink-0 items-center px-1.5">
+            <h2 className="m-0 min-w-0 flex-1 truncate font-semibold">{t("Open windows")}</h2>
+          </header>
+          <ul className="flex max-h-[60dvh] scroll-fade flex-col gap-1 overflow-y-auto">
+            {windows.map((window) => (
+              <li key={window.id} className={cn("flex items-center gap-1 rounded-md pr-1", window.id === front?.id ? "kago-raised" : "hover:bg-hover")}>
+                <button
+                  data-dock={window.id}
+                  aria-current={window.id === front?.id ? "true" : undefined}
+                  className={cn("flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md pl-2.5 text-left outline-none focus-ring", window.minimized && "text-muted [&_svg]:grayscale [&_img]:grayscale")}
+                  onClick={() => bringForward(window)}
+                >
+                  <span className="flex shrink-0 [&_svg]:size-5">{windowIcon(window)}</span>
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate font-medium">{windowTitle(window)}</span>
+                    {windowPlace(window) === windowTitle(window) ? null : <span className="truncate text-xs text-muted">{windowPlace(window)}</span>}
+                  </span>
+                </button>
+                <KagoTooltip label={t("Close window")}>
+                  <button aria-label={t("Close window")} className="kago-hit-slop flex size-8 shrink-0 items-center justify-center rounded-md text-muted outline-none hover:bg-hover hover:text-ink focus-ring" onClick={() => void requestCloseWindow(window.id)}>
+                    <X className="size-4" />
+                  </button>
+                </KagoTooltip>
+              </li>
+            ))}
+          </ul>
+          <Button
+            onClick={() => {
+              setOpen(false);
+              onToggleDesktop();
+            }}
+          >
+            {anyVisible ? t("Show desktop") : t("Restore all windows")}
+          </Button>
+        </>
+      }
+    >
+      {front ? <span className="flex shrink-0">{windowIcon(front)}</span> : null}
+      <span className="min-w-0 truncate">{front ? windowTitle(front) : t("Desktop")}</span>
+      <ChevronDown className="size-3.5 shrink-0 text-muted" />
+      {/* How many windows are open, in a box the way a phone's browser counts its tabs. */}
+      <span aria-label={t("{count} window | {count} windows", { count: windows.length })} className="ml-0.5 flex h-5 min-w-5 shrink-0 items-center justify-center rounded-[5px] border-[1.5px] border-current px-1 text-[11px] leading-none font-semibold text-muted tabular-nums">
+        {windows.length}
+      </span>
+    </KagoPopover>
   );
 }
 
@@ -118,7 +223,7 @@ function UserMenu({ user }: { user: Actor }) {
   return (
     <KagoDropdownMenu
       label={t("Account")}
-      className="size-7 rounded-full"
+      className="size-7 rounded-full pointer-coarse:size-9"
       // Clear of the bar, as the tasks beside it are.
       sideOffset={10}
       menu={
@@ -173,7 +278,7 @@ function TaskStatus() {
       onOpenChange={setOpen}
       className={cn(
         // The width eases between the button and the pill; where a browser cannot ease to a width that fits, it snaps.
-        "h-7 w-7 [interpolate-size:allow-keywords] transition-[width] duration-300 ease-out",
+        "h-7 w-7 [interpolate-size:allow-keywords] transition-[width] duration-300 ease-out pointer-coarse:h-9 pointer-coarse:w-9",
         upload && "kago-island w-auto gap-1.5 rounded-full pr-2.5 pl-1.5 text-ink hover:text-ink",
         !upload && activeCount > 0 && "text-accent hover:text-accent"
       )}

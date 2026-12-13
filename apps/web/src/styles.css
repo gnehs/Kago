@@ -120,6 +120,8 @@
   --kago-radius-window: 12px;
   --kago-row-h: 32px;
   --kago-control-h: 30px;
+  /* A window's title bar. Kept in step with `titlebarHeight` in stores/workspace.ts, which sizes windows around it. */
+  --kago-titlebar-h: 36px;
   --kago-font-size: 13px;
   color-scheme: light;
 }
@@ -207,6 +209,7 @@
   :root {
     --kago-row-h: 44px;
     --kago-control-h: 40px;
+    --kago-titlebar-h: 44px;
   }
 }
 
@@ -881,8 +884,8 @@
   }
 
   /*
-   * A small key worked by a finger is given a 32px square to land on around it, so the key itself keeps its size.
-   * The window controls are spaced out to match, so no key's square reaches over its neighbour.
+   * A small key worked by a finger is given a square to land on around it, so the key itself keeps its size.
+   * The window controls grow with their taller title bar and are spaced out to match, so no key's square reaches over its neighbour.
    */
   @media (pointer: coarse) {
     .kago-hit-slop,
@@ -901,18 +904,29 @@
       translate: -50% -50%;
     }
 
+    .kago-window-control {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+    }
+
+    .kago-window-control::before {
+      width: 40px;
+      height: 40px;
+    }
+
     .kago-window-controls {
-      gap: 12px;
+      gap: 14px;
     }
 
     .kago-window-extra {
-      min-width: 84px;
+      min-width: 106px;
     }
   }
 
   @media (pointer: coarse) and (max-width: 639px) {
     .kago-window-extra {
-      min-width: 52px;
+      min-width: 66px;
     }
   }
 
@@ -1359,7 +1373,22 @@
   }
 }
 
+@keyframes kago-drawer-in {
+  from {
+    translate: -100% 0;
+  }
+}
+
 @layer components {
+  /* A sidebar opened over a narrow window slides out from the edge it lives on, as the list behind it dims. */
+  .kago-drawer {
+    animation: kago-drawer-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .kago-scrim {
+    animation: kago-fade 160ms ease-out;
+  }
+
   /* A spinner only shows once the wait is long enough to be one; a quick answer never flashes it. */
   .kago-wait {
     animation: kago-fade 200ms ease-out 200ms both;

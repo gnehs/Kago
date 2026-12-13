@@ -96,7 +96,7 @@ export function KagoMenuItem({ icon, shortcut, destructive, className, children,
   return (
     <ContextMenu.Item
       className={cn(
-        "kago-menu-item flex h-7 items-center gap-2 rounded-[calc(var(--kago-radius-md)+1px)] [corner-shape:squircle] px-2 outline-none data-[disabled]:text-[color-mix(in_srgb,var(--kago-text)_40%,var(--kago-surface))]",
+        "kago-menu-item flex h-7 pointer-coarse:h-10 items-center gap-2 rounded-[calc(var(--kago-radius-md)+1px)] [corner-shape:squircle] px-2 outline-none data-[disabled]:text-[color-mix(in_srgb,var(--kago-text)_40%,var(--kago-surface))]",
         destructive && "text-danger data-[highlighted]:text-white",
         className
       )}
@@ -104,7 +104,7 @@ export function KagoMenuItem({ icon, shortcut, destructive, className, children,
     >
       {icon}
       {children}
-      {shortcut ? <kbd className="ml-auto pl-6 font-mono text-xs tracking-wide opacity-55">{shortcut}</kbd> : null}
+      {shortcut ? <kbd className="ml-auto pl-6 font-mono text-xs tracking-wide opacity-55 pointer-coarse:hidden">{shortcut}</kbd> : null}
     </ContextMenu.Item>
   );
 }
@@ -126,7 +126,7 @@ export function KagoMenuCheckItem({ checked, hint, children, ...props }: Omit<Co
  */
 export function KagoMenuButton({ icon, className, children, ...props }: ComponentProps<"button"> & { icon?: ReactNode }) {
   return (
-    <button type="button" role="menuitem" className={cn("kago-menu-item flex h-7 items-center gap-2 rounded-[calc(var(--kago-radius-md)+1px)] [corner-shape:squircle] px-2 text-left outline-none", className)} onPointerMove={(event) => event.currentTarget.focus()} {...props}>
+    <button type="button" role="menuitem" className={cn("kago-menu-item flex h-7 pointer-coarse:h-10 items-center gap-2 rounded-[calc(var(--kago-radius-md)+1px)] [corner-shape:squircle] px-2 text-left outline-none", className)} onPointerMove={(event) => event.currentTarget.focus()} {...props}>
       {icon}
       {children}
     </button>

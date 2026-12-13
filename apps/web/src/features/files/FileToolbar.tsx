@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Ellipsis, FolderPlus, Info, LayoutGrid, List, PanelLeft, RotateCcw, Search, SlidersHorizontal, Square, Star, Upload, X } from "lucide-react";
 import { KagoIconButton } from "@/components/kago/icon-button";
-import { KagoDropdownMenu, KagoMenuItem, KagoMenuSeparator } from "@/components/kago/menu";
+import { KagoDropdownMenu, KagoMenuCheckItem, KagoMenuHeading, KagoMenuItem, KagoMenuSeparator } from "@/components/kago/menu";
 import { KagoDivider } from "@/components/kago/divider";
 import { KagoSegmented } from "@/components/kago/segmented";
 import { baseName } from "@/lib/paths";
@@ -44,12 +44,14 @@ type FileToolbarProps = {
   onNavigate: (path: string) => void;
   onNewFolder: () => void;
   onUpload: () => void;
+  /** Opens the sidebar over the list, in a window too narrow to keep it beside the list. */
+  onOpenDrawer: () => void;
   /** The same actions as the right-click menu, for the selection or else the folder. Null when the folder cannot be read. */
   menu: ReactNode;
 };
 
 
-export function FileToolbar({ window, folderView, rootName, readonly, canGoBack, canGoForward, search, onSearch, onGo, onNavigate, onNewFolder, onUpload, menu }: FileToolbarProps) {
+export function FileToolbar({ window, folderView, rootName, readonly, canGoBack, canGoForward, search, onSearch, onGo, onNavigate, onNewFolder, onUpload, onOpenDrawer, menu }: FileToolbarProps) {
   const store = useWorkspaceStore.getState;
   const sizeIndex = Math.max(0, iconSizes.findIndex(({ size }) => size === window.iconSize));
   const iconSize = iconSizes[sizeIndex]!;
@@ -97,11 +99,25 @@ export function FileToolbar({ window, folderView, rootName, readonly, canGoBack,
     { mode: "columns", label: t("Columns"), icon: <Columns3 />, onClick: () => setView({ viewMode: "columns" }) }
   ] as const;
 
+  // The list view sorts from its column headers; the other views have none.
+  const sortItems = sortColumns.map(({ sortBy, label }) => (
+    <KagoMenuItem
+      key={sortBy}
+      closeOnClick={false}
+      icon={window.sortBy !== sortBy ? <span className="size-4" /> : window.sortDirection === "asc" ? <ArrowUp /> : <ArrowDown />}
+      onClick={() => toggleSort(window, sortBy)}
+    >
+      {label}
+    </KagoMenuItem>
+  ));
+
   return (
     // A narrow window keeps what moves through folders and drops the rest, least needed first: each of those is still
-    // in the menu at the end of the bar or on the folder's right click, and the sidebar has no room to open anyway.
-    <div className="kago-toolbar @container flex h-10 shrink-0 items-center gap-1 border-b border-line-strong px-2">
+    // in the menu at the end of the bar or on the folder's right click. The sidebar has no room beside the list there,
+    // so its button opens it over the list instead.
+    <div className="kago-toolbar @container flex h-10 shrink-0 items-center gap-1 border-b border-line-strong px-2 pointer-coarse:h-12">
       <KagoIconButton label={t("Sidebar")} className="hidden @lg:inline-flex" active={window.sidebarOpen !== false} onClick={() => store().updateWindow(window.id, { sidebarOpen: window.sidebarOpen === false })}><PanelLeft /></KagoIconButton>
+      <KagoIconButton label={t("Sidebar")} className="@lg:hidden" onClick={onOpenDrawer}><PanelLeft /></KagoIconButton>
       <div className="kago-segments mr-1">
         <KagoIconButton label={t("Back")} size="sm" disabled={!canGoBack} onClick={() => onGo(-1)}><ChevronLeft /></KagoIconButton>
         <KagoIconButton label={t("Forward")} size="sm" disabled={!canGoForward} onClick={() => onGo(1)}><ChevronRight /></KagoIconButton>
@@ -136,25 +152,39 @@ export function FileToolbar({ window, folderView, rootName, readonly, canGoBack,
 
       {/* A phone has no room for the field beside these, so they step aside while it is searched and come back with the path. */}
       <div className={cn("shrink-0 items-center gap-1", searchShown ? "hidden @md:flex" : "flex")}>
-        <KagoDivider />
+        <KagoDivider className="hidden @md:block" />
         {/* Already in the icon view, its segment steps to the next size instead; each mode says what a press of it does. */}
-        <KagoSegmented iconOnly label={t("View as")} options={viewModes.map(({ mode, label, icon }) => ({ value: mode, label, icon }))} value={window.viewMode} onChange={(mode) => viewModes.find((item) => item.mode === mode)?.onClick()} />
+        <span className="hidden @md:contents">
+          <KagoSegmented iconOnly label={t("View as")} options={viewModes.map(({ mode, label, icon }) => ({ value: mode, label, icon }))} value={window.viewMode} onChange={(mode) => viewModes.find((item) => item.mode === mode)?.onClick()} />
+        </span>
+        {/* A phone has no room for these beside the path: one button shows the view in use, and its menu holds every view, every size of icon and the order. */}
+        <KagoDropdownMenu
+          label={t("View as")}
+          className="@md:hidden"
+          menu={
+            <>
+              <KagoMenuCheckItem checked={window.viewMode === "list"} onClick={() => setView({ viewMode: "list" })}>{t("List")}</KagoMenuCheckItem>
+              {iconSizes.map(({ size, label }) => (
+                <KagoMenuCheckItem key={size} checked={window.viewMode === "grid" && window.iconSize === size} hint={label} onClick={() => setView({ viewMode: "grid", iconSize: size })}>
+                  {t("Icons")}
+                </KagoMenuCheckItem>
+              ))}
+              <KagoMenuCheckItem checked={window.viewMode === "columns"} onClick={() => setView({ viewMode: "columns" })}>{t("Columns")}</KagoMenuCheckItem>
+              {window.viewMode === "list" ? null : (
+                <>
+                  <KagoMenuSeparator />
+                  <KagoMenuHeading>{t("Sort by")}</KagoMenuHeading>
+                  {sortItems}
+                </>
+              )}
+            </>
+          }
+        >
+          {viewModes.find(({ mode }) => mode === window.viewMode)?.icon ?? <List />}
+        </KagoDropdownMenu>
 
-        {/* The list view sorts from its column headers; the other views have none. */}
         {window.viewMode === "list" ? null : (
-          <KagoDropdownMenu
-            label={t("Sort by")}
-            menu={sortColumns.map(({ sortBy, label }) => (
-              <KagoMenuItem
-                key={sortBy}
-                closeOnClick={false}
-                icon={window.sortBy !== sortBy ? <span className="size-4" /> : window.sortDirection === "asc" ? <ArrowUp /> : <ArrowDown />}
-                onClick={() => toggleSort(window, sortBy)}
-              >
-                {label}
-              </KagoMenuItem>
-            ))}
-          >
+          <KagoDropdownMenu label={t("Sort by")} className="hidden @md:flex" menu={sortItems}>
             <ArrowUpDown />
           </KagoDropdownMenu>
         )}

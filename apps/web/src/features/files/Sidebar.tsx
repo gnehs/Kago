@@ -105,11 +105,14 @@ export function Sidebar({
   roots,
   onNavigate,
   onDragTarget,
-  onDropInto
+  onDropInto,
+  drawer
 }: {
   window: FileWindow;
   roots: Root[];
   onNavigate: (folder: FileRef) => void;
+  /** Drawn over the list from the left edge, for a window too narrow to keep it beside the list; Escape closes it. */
+  drawer?: { close: () => void };
   /** A drag has come over a folder of the tree, which is then where it would land, not the window's own folder. */
   onDragTarget: () => void;
   onDropInto: (event: React.DragEvent, folder: FileRef) => void;
@@ -195,8 +198,17 @@ export function Sidebar({
   ];
 
   return (
-    <nav ref={navRef} aria-label={t("Folders")} className="relative hidden max-w-[50%] shrink-0 border-r border-line bg-elevated select-none @lg/body:flex" style={{ width }}>
-      <div className="absolute inset-y-0 -right-1 z-10 w-2 cursor-ew-resize touch-none" {...resizeHandlers} />
+    <nav
+      ref={navRef}
+      aria-label={t("Folders")}
+      className={cn(
+        "shrink-0 border-r border-line bg-elevated select-none",
+        drawer ? "kago-drawer absolute inset-y-0 left-0 z-30 flex w-[min(18rem,85%)] shadow-window @lg/body:hidden" : "relative hidden max-w-[50%] @lg/body:flex"
+      )}
+      style={drawer ? undefined : { width }}
+      onKeyDown={drawer ? (event) => event.key === "Escape" && (event.stopPropagation(), drawer.close()) : undefined}
+    >
+      {drawer ? null : <div className="absolute inset-y-0 -right-1 z-10 w-2 cursor-ew-resize touch-none" {...resizeHandlers} />}
       <div className="flex min-w-0 flex-1 scroll-fade scroll-py-9 flex-col overflow-y-auto p-1.5">
         {favorites.length > 0 ? (
           <div className="mb-2 flex flex-col">
@@ -254,7 +266,7 @@ function Favorite({ tree, rootSlug, path, label }: { tree: Tree; rootSlug: strin
         aria-current={current ? "location" : undefined}
         onFocus={(event) => event.target === event.currentTarget && tree.setTabStop(key)}
         onKeyDown={(event) => navigate(event, () => tree.onNavigate(here))}
-        className={cn("flex h-7 items-center gap-1.5 outline-none focus-ring rounded-md pr-2 pl-2 hover:bg-hover", current && "bg-accent-soft font-medium hover:bg-accent-soft", tree.dropTarget === key && "ring-2 ring-accent ring-inset")}
+        className={cn("flex h-7 pointer-coarse:h-10 items-center gap-1.5 outline-none focus-ring rounded-md pr-2 pl-2 hover:bg-hover", current && "bg-accent-soft font-medium hover:bg-accent-soft", tree.dropTarget === key && "ring-2 ring-accent ring-inset")}
         onClick={(event) => (event.metaKey || event.ctrlKey ? openTab() : tree.onNavigate(here))}
         onAuxClick={(event) => event.button === 1 && openTab()}
         onDragOver={(event) => {
@@ -334,7 +346,7 @@ function Node({ tree, rootSlug, path, label, depth, locked }: { tree: Tree; root
           aria-current={current ? "location" : undefined}
           onFocus={(event) => event.target === event.currentTarget && tree.setTabStop(key)}
           onKeyDown={(event) => navigate(event, () => (event.metaKey || event.ctrlKey ? openTab() : tree.onNavigate(here)), { open, setOpen: (next) => (next ? tree.expand(key) : open && tree.toggle(key)) })}
-          className={cn("flex h-7 items-center gap-1.5 outline-none focus-ring rounded-md pr-2 hover:bg-hover", current && "bg-accent-soft font-medium hover:bg-accent-soft", tree.dropTarget === key && "ring-2 ring-accent ring-inset")}
+          className={cn("flex h-7 pointer-coarse:h-10 items-center gap-1.5 outline-none focus-ring rounded-md pr-2 hover:bg-hover", current && "bg-accent-soft font-medium hover:bg-accent-soft", tree.dropTarget === key && "ring-2 ring-accent ring-inset")}
           style={{ paddingLeft: 4 + depth * INDENT }}
           onClick={(event) => (event.metaKey || event.ctrlKey ? openTab() : tree.onNavigate(here))}
           onAuxClick={(event) => event.button === 1 && openTab()}
@@ -353,7 +365,7 @@ function Node({ tree, rootSlug, path, label, depth, locked }: { tree: Tree; root
           }}
         >
           <button
-            className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted outline-none hover:text-ink"
+            className="kago-hit-slop flex size-4 shrink-0 items-center justify-center rounded-sm text-muted outline-none hover:text-ink"
             aria-label={open ? t("Collapse folder") : t("Expand folder")}
             tabIndex={-1}
             onClick={(event) => {

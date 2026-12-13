@@ -659,6 +659,8 @@ export const zhTW: Dictionary = {
   "Show desktop": "顯示桌面",
   "Restore all windows": "還原所有視窗",
   "Open windows": "開啟的視窗",
+  "Desktop": "桌面",
+  "{count} window | {count} windows": "{count} 個視窗",
   "Sign out": "登出",
   "{count} task in progress | {count} tasks in progress": "{count} 個任務進行中",
   "See all tasks": "查看所有任務",

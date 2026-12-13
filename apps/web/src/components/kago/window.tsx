@@ -6,7 +6,7 @@ import { animateWindowBox, animateWindowIn } from "@/lib/motion";
 import { useCompact } from "@/lib/useCompact";
 import { isInteractiveTarget, usePointerDrag } from "@/lib/usePointerDrag";
 import { cn } from "@/lib/utils";
-import { clampWindowPosition, fitAspectSize, getCanvasSize, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, minimizeWindows, requestCloseWindow, TITLEBAR_HEIGHT, useFocused, useWorkspaceStore, type WindowFrame, type WindowPatch } from "@/stores/workspace";
+import { clampWindowPosition, fitAspectSize, getCanvasSize, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, minimizeWindows, requestCloseWindow, titlebarHeight, useFocused, useWorkspaceStore, type WindowFrame, type WindowPatch } from "@/stores/workspace";
 import { t } from "@/lib/i18n";
 
 type ResizeEdge = "n" | "e" | "s" | "w" | "ne" | "nw" | "se" | "sw";
@@ -73,7 +73,7 @@ export function KagoWindow({
       {...props}
     >
       <header
-        className="kago-chrome flex h-9 shrink-0 touch-none items-center gap-2 border-b border-line-strong px-2 select-none"
+        className="kago-chrome flex h-(--kago-titlebar-h) shrink-0 touch-none items-center gap-2 border-b border-line-strong px-2 select-none"
         onDoubleClick={(event) => !compact && !isInteractiveTarget(event.target) && update({ maximized: !window.maximized })}
         {...moveHandlers}
       >
@@ -116,7 +116,7 @@ function WindowControl({ label, closes, icon: Icon, onClick }: { label: string; 
   return (
     <KagoTooltip label={label}>
       <button type="button" aria-label={label} data-closes={closes ? "" : undefined} className="kago-window-control outline-none focus-ring" onClick={onClick}>
-        <Icon aria-hidden className="size-3" strokeWidth={2.2} />
+        <Icon aria-hidden className="size-3 pointer-coarse:size-3.5" strokeWidth={2.2} />
       </button>
     </KagoTooltip>
   );
@@ -141,7 +141,7 @@ function ResizeHandle({ window, edge, className }: { window: WindowFrame; edge: 
       let size: { width: number; height: number };
       if (window.aspect) {
         // Whichever edge is dragged, the other follows; a corner goes with the larger of the two.
-        const fromHeight = (byHeight - TITLEBAR_HEIGHT) * window.aspect;
+        const fromHeight = (byHeight - titlebarHeight()) * window.aspect;
         size = fitAspectSize(window.aspect, horizontal && vertical ? Math.max(byWidth, fromHeight) : horizontal ? byWidth : fromHeight, maxWidth, maxHeight);
       } else {
         size = {

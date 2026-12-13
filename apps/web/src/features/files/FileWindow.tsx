@@ -61,6 +61,8 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
   const error = failure && (!fileList.data || failure.kind !== "unknown") ? failure : null;
   const readonly = Boolean(fileList.data?.readonly);
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  // The sidebar over the list of a narrow window. It is only ever opened for a moment, so it is not kept with the window.
+  const [drawer, setDrawer] = useState(false);
   const layout = useFileLayout(scroller, win.viewMode, win.iconSize);
   const marquee = useMarqueeSelection(win.id, (area) => indexesInArea(layout, listed.length, area).map((index) => listed[index]!.path));
 
@@ -117,11 +119,28 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
         onNavigate={(path) => history.navigate(path)}
         onNewFolder={() => void actions.newFolder()}
         onUpload={() => picker.pickFiles(win.logicalPath)}
+        onOpenDrawer={() => setDrawer(true)}
         menu={error ? null : menu(selectedItems)}
       />
 
       <div className="@container/body relative flex min-h-0 flex-1">
         {win.sidebarOpen === false ? null : <Sidebar window={win} roots={roots} onNavigate={history.goTo} onDragTarget={() => drop.setDropActive(false)} onDropInto={(event, folder) => drop.dropInto(event, folder.path, folder.rootSlug)} />}
+        {drawer ? (
+          <>
+            <div aria-hidden className="kago-scrim absolute inset-0 z-20 bg-overlay @lg/body:hidden" onClick={() => setDrawer(false)} />
+            <Sidebar
+              drawer={{ close: () => setDrawer(false) }}
+              window={win}
+              roots={roots}
+              onNavigate={(folder) => {
+                setDrawer(false);
+                history.goTo(folder);
+              }}
+              onDragTarget={() => drop.setDropActive(false)}
+              onDropInto={(event, folder) => drop.dropInto(event, folder.path, folder.rootSlug)}
+            />
+          </>
+        ) : null}
         {error ? (
           <div className="min-h-0 min-w-0 flex-1">
             <WindowErrorState error={error} window={win} onRetry={() => void fileList.refetch()} />

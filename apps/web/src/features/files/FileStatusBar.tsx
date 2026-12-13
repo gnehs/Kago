@@ -35,7 +35,7 @@ export function FileStatusBar({ selectedItems, allItems, readonly, actions, erro
   }, [allItems]);
 
   return (
-    <footer className="kago-toolbar flex h-8 shrink-0 items-center gap-1 border-t pointer-coarse:gap-2 border-line-strong px-3 text-xs text-muted">
+    <footer className="kago-toolbar flex h-8 shrink-0 items-center gap-1 border-t pointer-coarse:h-10 pointer-coarse:gap-2 border-line-strong px-3 text-xs text-muted">
       {selectedItems.length > 0 ? (
         <>
           <span className="min-w-0 flex-1 truncate text-ink">

@@ -659,6 +659,8 @@ export const zhCN: Dictionary = {
   "Show desktop": "显示桌面",
   "Restore all windows": "还原所有窗口",
   "Open windows": "打开的窗口",
+  "Desktop": "桌面",
+  "{count} window | {count} windows": "{count} 个窗口",
   "Sign out": "退出登录",
   "{count} task in progress | {count} tasks in progress": "{count} 个任务进行中",
   "See all tasks": "查看所有任务",

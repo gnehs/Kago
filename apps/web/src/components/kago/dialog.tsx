@@ -71,8 +71,8 @@ export function KagoDialog({ open, onClose, title, question, scope, onGone, clas
       }}
     >
       <Dialog.Portal container={element}>
-        <Dialog.Backdrop className="kago-backdrop absolute inset-x-0 top-9 bottom-0 z-20 bg-overlay" onClick={onClose} />
-        <Dialog.Popup className={cn(popup, "absolute top-[calc(50%+18px)] left-1/2 z-30 max-h-[calc(100%-36px-32px)]", className)}>{body}</Dialog.Popup>
+        <Dialog.Backdrop className="kago-backdrop absolute inset-x-0 top-(--kago-titlebar-h) bottom-0 z-20 bg-overlay" onClick={onClose} />
+        <Dialog.Popup className={cn(popup, "absolute top-[calc(50%+var(--kago-titlebar-h)/2)] left-1/2 z-30 max-h-[calc(100%-var(--kago-titlebar-h)-32px)]", className)}>{body}</Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );

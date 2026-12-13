@@ -92,7 +92,9 @@ export const MIN_WINDOW_WIDTH = 360;
 export const MIN_WINDOW_HEIGHT = 280;
 /** How much of a window must stay reachable inside the canvas. */
 const KEEP_VISIBLE = 120;
-export const TITLEBAR_HEIGHT = 36;
+const coarsePointer = globalThis.matchMedia?.("(pointer: coarse)");
+/** A window's title bar, taller where it is worked by a finger. Kept in step with `--kago-titlebar-h` in styles.css. */
+export const titlebarHeight = () => (coarsePointer?.matches ? 44 : 36);
 
 const fileWindowZBase = 100;
 const fileWindowZLimit = 499;
@@ -114,7 +116,7 @@ export function setCanvasSize(width: number, height: number) {
 export function clampWindowPosition(x: number, y: number, width: number) {
   return {
     x: Math.round(Math.min(canvas.width - KEEP_VISIBLE, Math.max(KEEP_VISIBLE - width, x))),
-    y: Math.round(Math.min(Math.max(0, canvas.height - TITLEBAR_HEIGHT), Math.max(0, y)))
+    y: Math.round(Math.min(Math.max(0, canvas.height - titlebarHeight()), Math.max(0, y)))
   };
 }
 
@@ -132,8 +134,8 @@ const MIN_ASPECT_CONTENT_HEIGHT = 180;
 export function fitAspectSize(aspect: number, width: number, maxWidth = canvas.width, maxHeight = canvas.height) {
   const smallest = Math.max(MIN_ASPECT_WIDTH, MIN_ASPECT_CONTENT_HEIGHT * aspect);
   // The box wins over the minimum, so a tall video still fits a short canvas.
-  const fitted = Math.min(Math.max(width, smallest), maxWidth, (maxHeight - TITLEBAR_HEIGHT) * aspect);
-  return { width: Math.round(fitted), height: Math.round(fitted / aspect) + TITLEBAR_HEIGHT };
+  const fitted = Math.min(Math.max(width, smallest), maxWidth, (maxHeight - titlebarHeight()) * aspect);
+  return { width: Math.round(fitted), height: Math.round(fitted / aspect) + titlebarHeight() };
 }
 
 function initialGeometry(index: number, width = 920, height = 620) {
@@ -446,7 +448,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
           // Transcoded frames are rounded to even pixels, so the same video can report a hair's difference.
           if (window.aspect && Math.abs(window.aspect / aspect - 1) < 0.01) return window;
           // Keep the area the window had, so a portrait video turns it tall instead of shrinking it.
-          const size = fitAspectSize(aspect, Math.sqrt(window.width * (window.height - TITLEBAR_HEIGHT) * aspect));
+          const size = fitAspectSize(aspect, Math.sqrt(window.width * (window.height - titlebarHeight()) * aspect));
           return fitGeometry({ ...window, aspect, ...size, x: window.x + (window.width - size.width) / 2, y: window.y + (window.height - size.height) / 2 });
         })
       })),
