@@ -226,8 +226,8 @@ At startup Kago actually encodes a short clip to choose an encoder, in the order
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `TRANSCODE_HWACCEL` | `auto` | `auto`, `nvenc`, `vaapi` or `none` (software only). Falls back to software when the chosen encoder isn't available |
-| `TRANSCODE_VAAPI_DEVICE` | automatic | The render node VAAPI uses, for example `/dev/dri/renderD129`; when unset, each `/dev/dri/renderD*` is tried in turn |
+| `TRANSCODE_HWACCEL` | `auto` | `auto`, `nvenc`, `vaapi` or `none` (software only). Falls back to software when the chosen encoder isn't available. Applies when the device in Settings › Transcoding is Automatic |
+| `TRANSCODE_VAAPI_DEVICE` | automatic | The render node VAAPI uses, for example `/dev/dri/renderD129`; when unset, each `/dev/dri/renderD*` is tried in turn. Applies when the device in Settings › Transcoding is Automatic |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | bundled | Use a different ffmpeg binary |
 
 **Converting files uses the GPU too.** Converting from the right-click menu and auto-convert (see [Converting, auto-convert and the MKV track editor](#converting-auto-convert-and-the-mkv-track-editor)) decode on the same GPU. With the encoder left on Automatic they encode there as well; otherwise the encoder you pick decides, and the GPU's encoders (H.264, H.265, AV1, whichever it can make) are listed next to the software ones. Detection happens the first time converting is used, and what was found is in the log as `conversions use ...`, and the two variables above apply here as well. Encoding on a GPU is much faster, but files come out larger than software encoding at the same quality; when size matters, untick "Use hardware acceleration" under Advanced when converting. The CRF you enter is translated to the GPU's own quality setting, so the result is only close. When the GPU can't handle a particular file, it is done again with software encoding automatically.

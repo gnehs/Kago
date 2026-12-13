@@ -226,8 +226,8 @@ Compose 的寫法是在服務底下加上 `devices: ["/dev/dri:/dev/dri"]`。
 
 | 變數 | 預設 | 說明 |
 | --- | --- | --- |
-| `TRANSCODE_HWACCEL` | `auto` | `auto`、`nvenc`、`vaapi` 或 `none`（只用軟體編碼）。指定的編碼器不可用時會退回軟體編碼 |
-| `TRANSCODE_VAAPI_DEVICE` | 自動 | VAAPI 使用的 render node，例如 `/dev/dri/renderD129`；未設定時逐一嘗試 `/dev/dri/renderD*` |
+| `TRANSCODE_HWACCEL` | `auto` | `auto`、`nvenc`、`vaapi` 或 `none`（只用軟體編碼）。指定的編碼器不可用時會退回軟體編碼。只在「設定 › 轉碼」的裝置為「自動」時套用 |
+| `TRANSCODE_VAAPI_DEVICE` | 自動 | VAAPI 使用的 render node，例如 `/dev/dri/renderD129`；未設定時逐一嘗試 `/dev/dri/renderD*`。只在「設定 › 轉碼」的裝置為「自動」時套用 |
 | `FFMPEG_PATH` / `FFPROBE_PATH` | 映像檔內建 | 改用其他 ffmpeg 執行檔 |
 
 **檔案轉檔也用 GPU。** 右鍵選單的轉檔與自動轉檔（見「轉檔、自動轉檔與 MKV 軌道編輯」）會用同一顆 GPU 解碼。編碼器留在「自動」時也在 GPU 上編碼；自己挑編碼器時就照挑的來，GPU 做得出來的編碼器（H.264、H.265、AV1）會和軟體編碼器列在一起。偵測在第一次用到轉檔時進行，結果寫在 log 的 `conversions use ...`，上面兩個環境變數同樣適用。GPU 編碼快很多，但同樣品質下檔案會比軟體編碼大，在意檔案大小時可以在轉檔的進階設定取消「使用硬體加速」；品質欄位填的 CRF 會換算成 GPU 自己的品質參數，結果只是相近。GPU 處理不了某個檔案時，會自動改用軟體編碼重做一次。
