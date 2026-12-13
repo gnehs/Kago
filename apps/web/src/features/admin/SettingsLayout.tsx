@@ -32,7 +32,7 @@ const groups: Array<{ label: string; adminOnly?: boolean; sections: Array<{ sect
   {
     label: "Kago",
     sections: [
-      { section: "compatibility", label: t("Transcoding test"), icon: <Clapperboard /> },
+      { section: "compatibility", label: t("Transcoding"), icon: <Clapperboard /> },
       { section: "about", label: t("About"), icon: <Info /> }
     ]
   }

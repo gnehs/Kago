@@ -11,6 +11,7 @@ import { canPlayHdrStream, directPlaySupport } from "@/features/files/videoCapab
 import { compatibilityDetail } from "./compatibilityMessages";
 import type { CompatibilityCheck, CompatibilityReport } from "@kago/contract";
 import { summarizeServerChecks } from "./serverCompatibility";
+import { TranscodeDeviceCard } from "./TranscodeDeviceCard";
 
 type Tone = "success" | "warning" | "danger" | "muted";
 
@@ -205,7 +206,7 @@ export function CompatibilityPage({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <Page
-      title={t("Transcoding test")}
+      title={t("Transcoding")}
       description={isAdmin ? t("See what video the server can transcode, and what this browser plays as is.") : t("See what video this browser plays as is.")}
       actions={isAdmin ? (
         <Button variant={tested || running ? "outline" : "default"} disabled={running} onClick={() => void test()}>
@@ -214,6 +215,7 @@ export function CompatibilityPage({ isAdmin }: { isAdmin: boolean }) {
         </Button>
       ) : undefined}
     >
+      {isAdmin ? <TranscodeDeviceCard /> : null}
       {isAdmin ? (
         <Card title={t("Server")} description={server?.ffmpeg.version ? `FFmpeg ${server.ffmpeg.version}` : undefined}>
           {running ? <Waiting>{t("Transcoding a test clip on every device…")}</Waiting>
