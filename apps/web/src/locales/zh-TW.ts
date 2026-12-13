@@ -1182,6 +1182,7 @@ export const zhTW: Dictionary = {
   "The chosen device didn’t work, so the server detects one automatically.": "選擇的裝置無法使用，伺服器改為自動偵測。",
   "Couldn’t load the transcoding device": "無法載入轉碼裝置",
   "Couldn’t change the transcoding device": "無法變更轉碼裝置",
+  "This device is not available": "這個裝置無法使用",
   "Testing…": "測試中…",
   "Run again": "重新測試",
   "Transcoding a test clip on every device…": "正在每個裝置上轉碼測試影片…",

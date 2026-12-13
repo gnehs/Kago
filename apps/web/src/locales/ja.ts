@@ -1182,6 +1182,7 @@ export const ja: Dictionary = {
   "The chosen device didn’t work, so the server detects one automatically.": "選んだデバイスは使えなかったため、サーバーが自動で検出します。",
   "Couldn’t load the transcoding device": "トランスコードのデバイスを読み込めませんでした",
   "Couldn’t change the transcoding device": "トランスコードのデバイスを変更できませんでした",
+  "This device is not available": "このデバイスは使用できません",
   "Testing…": "テスト中…",
   "Run again": "もう一度テスト",
   "Transcoding a test clip on every device…": "各デバイスでテスト動画をトランスコードしています…",

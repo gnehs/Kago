@@ -1182,6 +1182,7 @@ export const zhCN: Dictionary = {
   "The chosen device didn’t work, so the server detects one automatically.": "所选设备无法使用，服务器改为自动检测。",
   "Couldn’t load the transcoding device": "无法加载转码设备",
   "Couldn’t change the transcoding device": "无法更改转码设备",
+  "This device is not available": "此设备不可用",
   "Testing…": "测试中…",
   "Run again": "重新测试",
   "Transcoding a test clip on every device…": "正在每个设备上转码测试视频…",
