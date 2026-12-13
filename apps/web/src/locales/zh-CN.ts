@@ -1606,6 +1606,7 @@ export const zhCN: Dictionary = {
   "{actor} deleted an auto-convert": "{actor} 删除了自动转换",
   "{actor} skipped a scheduled auto-convert": "{actor} 跳过了一次计划的自动转换",
   "{actor} changed the single sign-on settings": "{actor} 更改了单点登录设置",
+  "{actor} changed the transcoding device": "{actor} 更改了转码设备",
   "{actor} turned single sign-on off": "{actor} 关闭了单点登录",
   "{actor} added a location": "{actor} 添加了位置",
   "{actor} changed a location": "{actor} 更改了位置",

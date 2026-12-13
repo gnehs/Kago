@@ -1606,6 +1606,7 @@ export const ja: Dictionary = {
   "{actor} deleted an auto-convert": "{actor} が自動変換を削除しました",
   "{actor} skipped a scheduled auto-convert": "{actor} が予定された自動変換をスキップしました",
   "{actor} changed the single sign-on settings": "{actor} がシングルサインオンの設定を変更しました",
+  "{actor} changed the transcoding device": "{actor} がトランスコードのデバイスを変更しました",
   "{actor} turned single sign-on off": "{actor} がシングルサインオンをオフにしました",
   "{actor} added a location": "{actor} が場所を追加しました",
   "{actor} changed a location": "{actor} が場所を変更しました",

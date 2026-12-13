@@ -1606,6 +1606,7 @@ export const zhTW: Dictionary = {
   "{actor} deleted an auto-convert": "{actor} 刪除了自動轉換",
   "{actor} skipped a scheduled auto-convert": "{actor} 略過了一次排程的自動轉換",
   "{actor} changed the single sign-on settings": "{actor} 變更了單一登入設定",
+  "{actor} changed the transcoding device": "{actor} 變更了轉碼裝置",
   "{actor} turned single sign-on off": "{actor} 關閉了單一登入",
   "{actor} added a location": "{actor} 新增了位置",
   "{actor} changed a location": "{actor} 變更了位置",

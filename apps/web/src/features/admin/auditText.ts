@@ -114,6 +114,7 @@ export const sentenceMessage: Record<SentenceId, (words: Record<string, string>)
   convert_job_skipped: (words) => t("{actor} skipped a scheduled auto-convert", words),
   sso_update: (words) => t("{actor} changed the single sign-on settings", words),
   sso_update_off: (words) => t("{actor} turned single sign-on off", words),
+  transcode_device_update: (words) => t("{actor} changed the transcoding device", words),
   root_create: (words) => t("{actor} added a location", words),
   root_update: (words) => t("{actor} changed a location", words),
   root_delete: (words) => t("{actor} removed a location", words),

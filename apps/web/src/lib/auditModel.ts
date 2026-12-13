@@ -221,7 +221,7 @@ export type SentenceId =
   | "restore_trash" | "restore_trash_many" | "trash_empty" | "trash_empty_one" | "trash_empty_many" | "compress" | "extract" | "download" | "download_many" | "download_zip" | "thumbnail" | "thumbnail_many" | "tag_update" | "tag_clear" | "convert" | "convert_many" | "remux" | "convert_structure"
   | "create_share" | "create_share_many" | "update_share" | "disable_share" | "rotate_share" | "delete_share" | "share_auth_failed" | "download_via_share" | "download_via_share_many" | "download_zip_via_share" | "upload_via_share" | "upload_via_share_many"
   | "create_task" | "task_start" | "task_failed" | "task_failed_system" | "task_cancel" | "task_pause" | "task_resume" | "task_retry" | "tasks_clear" | "sync" | "sync_test" | "sync_job_create" | "sync_job_update" | "sync_job_delete" | "sync_job_skipped" | "convert_job_create" | "convert_job_update" | "convert_job_delete" | "convert_job_skipped"
-  | "sso_update" | "sso_update_off" | "root_create" | "root_update" | "root_delete" | "workspace_update" | "set_wallpaper" | "external_app_create" | "external_app_update" | "external_app_delete"
+  | "sso_update" | "sso_update_off" | "transcode_device_update" | "root_create" | "root_update" | "root_delete" | "workspace_update" | "set_wallpaper" | "external_app_create" | "external_app_update" | "external_app_delete"
   | "request_failed" | "request_denied";
 
 export type Sentence = { id: SentenceId; slots: Partial<Record<Slot, string>>; tail: Tail[] };
@@ -421,6 +421,7 @@ const sentenceFor: Record<AuditAction, Build> = {
   convert_job_skipped: (_row, _names, target) => make("convert_job_skipped", {}, [reasonOf(target)]),
 
   sso_update: (_row, _names, target) => make(target.enabled === false ? "sso_update_off" : "sso_update"),
+  transcode_device_update: bare("transcode_device_update"),
   root_create: (row, names) => make("root_create", {}, [rootNameOf(row, names)]),
   root_update: (row, names) => make("root_update", {}, [rootNameOf(row, names)]),
   root_delete: (_row, _names, target) => make("root_delete", {}, [text(target, "slug")]),
