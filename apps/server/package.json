@@ -13,6 +13,7 @@
     "test:security": "node test/build.mjs && node --import tsx --test test/*-security.mjs",
     "test:remote": "node test/build.mjs && node --test test/remote.mjs",
     "test:compatibility": "node --import tsx --test test/compatibility.mjs",
+    "test:device": "node --import tsx --test test/transcode-device.mjs",
     "test:splat": "node --import tsx --test test/splat.mjs",
     "test:video": "node --import tsx --test test/panorama.mjs",
     "test:tasks": "node --import tsx --test test/task-status.mjs test/task-kinds.mjs test/task-current-file.mjs test/give-way.mjs test/disk-kind.mjs",

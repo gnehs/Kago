@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { AppError } from "../lib/errors.js";
 import { guardedInput, guardedProbe, inputProtocols } from "../lib/ffmpeg-input.js";
-import { hwAccelPreference, renderNodes, softwareOnly, testEncode } from "../lib/hw-accel.js";
+import { detectDevice, testEncode, type DeviceCandidate, type DeviceChoice } from "../lib/hw-accel.js";
 import { logger } from "../lib/logger.js";
 import { PANORAMA_HEIGHT, planPanorama, videoStreams, type VideoStream } from "../lib/panorama.js";
 import { sharpAvailable, writeAvif } from "../lib/sharp.js";
@@ -137,17 +137,18 @@ export class MediaService {
   readonly transcoder: Transcoder;
   private readonly ticker: NodeJS.Timeout;
 
-  constructor(appDataDir: string) {
+  /** `device` says which device is chosen now; it is asked again each time the encoder is looked for. */
+  constructor(appDataDir: string, private readonly device: () => DeviceChoice = () => "auto") {
     this.extractDir = path.join(appDataDir, "temp", "media-extract");
     fs.rmSync(this.extractDir, { recursive: true, force: true });
     this.storyboards = new Storyboards(this.ffmpeg, this.ffprobe, path.join(appDataDir, "storyboards"), path.join(appDataDir, "temp", "storyboards"));
     this.transcoder = new Transcoder(appDataDir, this.ffmpeg, this.storyboards, () => ({ accel: this.accel, tonemap: this.tonemap }));
     this.available = Promise.all([execFileAsync(this.ffmpeg, ["-version"]), execFileAsync(this.ffprobe, ["-version"])]).then(
       async () => {
-        this.accel = await this.detectAccel();
-        [this.hdrOutput, this.tonemap, this.opus] = await Promise.all([this.detectHdrOutput(this.accel), this.detectTonemap(), this.detectOpus()]);
+        await this.detectEncoding();
+        [this.tonemap, this.opus] = await Promise.all([this.detectTonemap(), this.detectOpus()]);
         if (!this.opus) logger.warn("this ffmpeg has no libopus encoder; music the browser cannot play will not be transcoded");
-        logger.info(`video transcoding uses ${this.accel.encoder}; HDR is ${this.hdrOutput ? "kept for screens that show it" : "not encoded"} and ${this.tonemap ? `tone-mapped with ${this.tonemap.name}` : "cannot be tone-mapped"} for the rest`);
+        this.logEncoding();
         return true;
       },
       () => {
@@ -454,28 +455,57 @@ export class MediaService {
     return this.directPlays > 0 || Date.now() - this.directPlayEnded < DIRECT_PLAY_GRACE_MS;
   }
 
-  /** Picks the first encoder that survives a real test encode, so a GPU that is present but unusable is skipped. */
-  private async detectAccel(): Promise<Accel> {
-    const wanted = hwAccelPreference();
-    if (softwareOnly(wanted)) return accelFor("software");
-    const nodes = await renderNodes();
-    const candidates: Accel[] = [
-      accelFor("nvenc"),
-      // With several GPUs the Intel/AMD one is not necessarily the first render node.
-      ...nodes.map((node) => accelFor("vaapi", node)),
-      ...nodes.map((node) => accelFor("vaapi-cqp", node)),
-      accelFor("videotoolbox")
-    ].filter((candidate) => wanted === "auto" || candidate.encoder.startsWith(wanted));
-    for (const candidate of candidates) {
-      try {
-        await testEncode(this.ffmpeg, candidate.input, `scale=w=640:h=360${candidate.filter}`, candidate.codec(800));
-        return candidate;
-      } catch {
-        // Not available here; try the next one.
+  private redetecting: Promise<void> = Promise.resolve();
+
+  /** Looks for the encoder again after the chosen device changed. Playing sessions keep the one they began with. */
+  redetect(): Promise<void> {
+    this.redetecting = this.redetecting.then(async () => {
+      if (!(await this.available)) return;
+      await this.detectEncoding();
+      this.logEncoding();
+    });
+    return this.redetecting;
+  }
+
+  /** The encoder in use and whether it makes HDR are swapped in together. */
+  private async detectEncoding(): Promise<void> {
+    const accel = await this.detectAccel(this.device());
+    const hdrOutput = await this.detectHdrOutput(accel);
+    this.accel = accel;
+    this.hdrOutput = hdrOutput;
+  }
+
+  private logEncoding(): void {
+    logger.info(`video transcoding uses ${this.accel.encoder}; HDR is ${this.hdrOutput ? "kept for screens that show it" : "not encoded"} and ${this.tonemap ? `tone-mapped with ${this.tonemap.name}` : "cannot be tone-mapped"} for the rest`);
+  }
+
+  /** The encoder playback uses now. */
+  get encoder(): Accel["encoder"] {
+    return this.accel.encoder;
+  }
+
+  /** Picks the first encoder the choice allows that survives a real test encode, so a GPU that is present but unusable is skipped. */
+  private async detectAccel(choice: DeviceChoice): Promise<Accel> {
+    const found = await detectDevice(choice, async (candidates: DeviceCandidate[]) => {
+      const nodes = candidates.filter((candidate) => candidate.kind === "vaapi").map((candidate) => candidate.node);
+      const accels: Accel[] = [
+        ...(candidates.some((candidate) => candidate.kind === "nvenc") ? [accelFor("nvenc")] : []),
+        // With several GPUs the Intel/AMD one is not necessarily the first render node.
+        ...nodes.map((node) => accelFor("vaapi", node)),
+        ...nodes.map((node) => accelFor("vaapi-cqp", node)),
+        ...(candidates.some((candidate) => candidate.kind === "videotoolbox") ? [accelFor("videotoolbox")] : [])
+      ];
+      for (const candidate of accels) {
+        try {
+          await testEncode(this.ffmpeg, candidate.input, `scale=w=640:h=360${candidate.filter}`, candidate.codec(800));
+          return candidate;
+        } catch {
+          // Not available here; try the next one.
+        }
       }
-    }
-    if (wanted !== "auto") logger.warn(`TRANSCODE_HWACCEL=${wanted} is not usable here; falling back to software encoding`);
-    return accelFor("software");
+      return null;
+    });
+    return found ?? accelFor("software");
   }
 
   /** Whether this encoder also makes 10-bit HEVC, which is what HDR is sent as. */

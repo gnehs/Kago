@@ -1,4 +1,4 @@
-import { hwAccelPreference, renderNodes, softwareOnly, testEncode } from "./hw-accel.js";
+import { detectDevice, testEncode, type DeviceCandidate, type DeviceChoice } from "./hw-accel.js";
 import { logger } from "./logger.js";
 
 export type HardwareCodec = "h264" | "hevc" | "av1";
@@ -56,28 +56,27 @@ function candidate(device: Device, node = ""): ConvertAccel {
 }
 
 /**
- * The first GPU that survives a real test encode, with the codecs it managed, so one that is present but unusable
- * is skipped. `TRANSCODE_HWACCEL` picks the kind, or `none` to do without, as it does for playback.
+ * The first GPU the choice allows that survives a real test encode, with the codecs it managed, so one that is
+ * present but unusable is skipped. Under `auto` the environment picks the kind, or `none` to do without, as it does for playback.
  */
-export async function detectConvertAccel(ffmpeg: string): Promise<ConvertAccel | null> {
-  const wanted = hwAccelPreference();
-  if (softwareOnly(wanted)) return null;
-  const candidates = [candidate("nvenc"), ...(await renderNodes()).map((node) => candidate("vaapi", node)), candidate("videotoolbox")].filter((item) => wanted === "auto" || item.device.startsWith(wanted));
-  for (const accel of candidates) {
-    for (const [codec, tenBit] of [["h264", false], ["hevc", false], ["av1", false], ["hevc", true], ["av1", true]] as const) {
-      if (tenBit && !accel.codecs.includes(codec)) continue;
-      const { filter, args } = hardwareEncoder(accel, codec, null, tenBit, "mkv");
-      try {
-        await testEncode(ffmpeg, accel.input, ["scale=640:360", ...filter].join(","), args);
-        (tenBit ? accel.deep : accel.codecs).push(codec);
-      } catch {
-        // Not something this device does.
+export function detectConvertAccel(ffmpeg: string, choice: DeviceChoice): Promise<ConvertAccel | null> {
+  return detectDevice(choice, async (candidates: DeviceCandidate[]) => {
+    for (const accel of candidates.map(({ kind, node }) => candidate(kind, node))) {
+      for (const [codec, tenBit] of [["h264", false], ["hevc", false], ["av1", false], ["hevc", true], ["av1", true]] as const) {
+        if (tenBit && !accel.codecs.includes(codec)) continue;
+        const { filter, args } = hardwareEncoder(accel, codec, null, tenBit, "mkv");
+        try {
+          await testEncode(ffmpeg, accel.input, ["scale=640:360", ...filter].join(","), args);
+          (tenBit ? accel.deep : accel.codecs).push(codec);
+        } catch {
+          // Not something this device does.
+        }
+      }
+      if (accel.codecs.length > 0) {
+        logger.info(`conversions use ${accel.device} for ${accel.codecs.join(", ")}`);
+        return accel;
       }
     }
-    if (accel.codecs.length > 0) {
-      logger.info(`conversions use ${accel.device} for ${accel.codecs.join(", ")}`);
-      return accel;
-    }
-  }
-  return null;
+    return null;
+  });
 }

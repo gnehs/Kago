@@ -22,6 +22,8 @@ import { GroupService } from "./services/group.service.js";
 import { PluginService } from "./services/plugin.service.js";
 import { IconLibraryService } from "./services/icon-library.service.js";
 import { MediaService } from "./services/media.service.js";
+import { TranscodeDeviceService } from "./services/transcode-device.service.js";
+import { readDeviceChoice } from "./lib/hw-accel.js";
 import { OidcService } from "./services/oidc.service.js";
 import { PathService } from "./services/path.service.js";
 import { PermissionService } from "./services/permission.service.js";
@@ -94,8 +96,9 @@ export async function buildApp(env: Env) {
   const convertJobs = new ConvertJobService(db, tasks, auth, audit);
   const groups = new GroupService(db);
   const oidc = new OidcService(db, secrets, auth, audit, events);
-  const media = new MediaService(env.appDataDir);
+  const media = new MediaService(env.appDataDir, () => readDeviceChoice(db));
   const compatibility = new CompatibilityService();
+  const transcodeDevice = new TranscodeDeviceService(db, media, tasks.convert);
   const iconLibrary = new IconLibraryService(env.appDataDir);
   const apps = new ExternalAppService(db, env.appDataDir, iconLibrary, events, audit, secrets);
   const plugins = new PluginService([resolveBundledPlugins(), path.join(env.appDataDir, "plugins")]);
@@ -178,7 +181,7 @@ export async function buildApp(env: Env) {
     }
   }
   await remotes.start();
-  const services: Services = { auth, audit, roots, paths, permissions, fsService, workspace, preferences, tasks, trash: tasks.trash, queue: tasks.queue, shelves, shares, groups, oidc, media, compatibility, images, apps, iconLibrary, frameProbe: new FrameProbe(), events, db, storage, remotes, sync, convertJobs, plugins, env };
+  const services: Services = { auth, audit, roots, paths, permissions, fsService, workspace, preferences, tasks, trash: tasks.trash, queue: tasks.queue, shelves, shares, groups, oidc, media, compatibility, transcodeDevice, images, apps, iconLibrary, frameProbe: new FrameProbe(), events, db, storage, remotes, sync, convertJobs, plugins, env };
   for (const register of [registerAuth, registerAdmin, registerRoots, registerJobs, registerPrefs, registerApps, registerFs, registerMedia, registerTasks, registerShares]) register(app, services);
 
   app.get("/ws", {

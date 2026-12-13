@@ -301,6 +301,18 @@ export type HdrTransfer = "pq" | "hlg";
 /** What the server encodes with: `software`, or the GPU API in use. */
 export type MediaEncoder = "software" | "nvenc" | "vaapi" | "vaapi-cqp" | "videotoolbox";
 
+/** Which device transcoding and conversion run on: detected from the environment, the CPU, or one GPU (`vaapi:` is followed by its render node). */
+export type DeviceChoice = "auto" | "software" | "nvenc" | "videotoolbox" | `vaapi:${string}`;
+
+export type TranscodeDeviceState = {
+  device: DeviceChoice;
+  options: Array<{ device: DeviceChoice; /** A name the server knows it by, such as a render node's path. */ label?: string; /** The device is chosen but no longer here. */ missing?: boolean }>;
+  /** The encoder playback uses now. */
+  playback: string;
+  /** The device conversions use now; null is the CPU. */
+  conversion: string | null;
+};
+
 export type MediaTags = { title: string; artist: string; album: string; albumArtist: string; track: string; date: string; genre: string; lyrics: string };
 
 /** What the server knows about a video, and whether it can transcode it on the fly. */
@@ -531,7 +543,7 @@ export type AuditAction =
   | "upload" | "mkdir" | "rename" | "edit" | "copy" | "move" | "delete" | "delete_to_trash" | "restore_trash" | "trash_empty" | "compress" | "extract" | "download" | "download_zip" | "thumbnail" | "tag_update" | "convert" | "remux" | "convert_structure"
   | "create_share" | "update_share" | "disable_share" | "rotate_share" | "delete_share" | "share_auth_failed" | "download_via_share" | "download_zip_via_share" | "upload_via_share"
   | "create_task" | "task_start" | "task_failed" | "task_cancel" | "task_pause" | "task_resume" | "task_retry" | "tasks_clear" | "sync" | "sync_job_create" | "sync_job_update" | "sync_job_delete" | "sync_job_skipped" | "convert_job_create" | "convert_job_update" | "convert_job_delete" | "convert_job_skipped"
-  | "sso_update" | "root_create" | "root_update" | "root_delete" | "workspace_update" | "set_wallpaper" | "external_app_create" | "external_app_update" | "external_app_delete"
+  | "sso_update" | "transcode_device_update" | "root_create" | "root_update" | "root_delete" | "workspace_update" | "set_wallpaper" | "external_app_create" | "external_app_update" | "external_app_delete"
   | "request_failed" | "request_denied";
 
 /**

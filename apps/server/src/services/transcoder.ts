@@ -16,6 +16,8 @@ import type { HdrTransfer as Hdr, MediaInfo } from "@kago/contract";
 /** A recording of a 360° camera's lenses, stitched by ffmpeg into one picture of the whole sphere. */
 type Panorama = { inputs: string[]; graph: string };
 
+type Encoding = { accel: Accel; tonemap: Tonemap | null };
+
 type Session = {
   id: string;
   actorId: string;
@@ -34,6 +36,8 @@ type Session = {
   lift: boolean;
   segmentCount: number;
   proc: ChildProcess | null;
+  /** The encoder and tone mapping the session began with; a change of device does not move a stream that is playing. */
+  encoding: Encoding;
   /** Set once the GPU pipeline has failed on this file; the rest of the session encodes on the CPU. */
   software: boolean;
   /** Bumped on every ffmpeg (re)start so waiters from an abandoned run give up. */
@@ -109,13 +113,15 @@ export class Transcoder {
     private readonly ffmpeg: string,
     private readonly storyboards: Storyboards,
     /** The encoder and tone mapping found to work here; settled before the first session or stream can be asked for. */
-    private readonly encoding: () => { accel: Accel; tonemap: Tonemap | null }
+    private readonly encoding: () => Encoding
   ) {
     this.baseDir = path.join(appDataDir, "temp", "transcode");
     fs.rmSync(this.baseDir, { recursive: true, force: true });
   }
 
   async addSession(actorId: string, input: string, info: MediaInfo, options: Pick<Session, "panorama" | "height" | "audioIndex" | "subtitleIndex" | "subtitleFile" | "hdr" | "fragmented" | "lift">): Promise<Session> {
+    // Taken before anything is awaited, in the same turn as the caller's check of whether HDR can be encoded.
+    const encoding = this.encoding();
     const own = [...this.sessions.values()].filter((session) => session.actorId === actorId).sort((a, b) => a.lastAccess - b.lastAccess);
     for (const stale of own.slice(0, Math.max(0, own.length - SESSIONS_PER_ACTOR + 1))) this.destroy(stale);
     const id = createId("med");
@@ -132,6 +138,7 @@ export class Transcoder {
       ...options,
       segmentCount,
       proc: null,
+      encoding,
       software: false,
       run: 0,
       runStart: 0,
@@ -414,7 +421,7 @@ export class Transcoder {
       session.head = index;
 
       const args = this.transcodeArgs(session, index, session.dir);
-      const accel = session.software ? accelFor("software") : this.encoding().accel;
+      const accel = session.software ? accelFor("software") : session.encoding.accel;
       const proc = spawn(this.ffmpeg, args, { stdio: ["ignore", "ignore", "pipe"] });
       let stderr = "";
       proc.stderr.on("data", (chunk: Buffer) => {
@@ -451,7 +458,7 @@ export class Transcoder {
     const long = Math.round((session.height * 16) / 9);
     const [boxWidth, boxHeight] = landscape ? [long, session.height] : [session.height, long];
     const hasAudio = session.info.audio.length > 0;
-    const encoding = this.encoding();
+    const { encoding } = session;
     const accel = session.software ? accelFor("software") : encoding.accel;
     const sourceHdr = video?.hdr ?? null;
     const seconds = index * SEGMENT_SECONDS;

@@ -6,6 +6,7 @@ import type { ConvertSkipReason } from "@kago/contract";
 import { z } from "zod";
 import type { Db } from "../db/db.js";
 import { detectConvertAccel, type ConvertAccel } from "../lib/convert-accel.js";
+import { readDeviceChoice, type DeviceChoice } from "../lib/hw-accel.js";
 import { usesHardware, convertArgs, convertSpecSchema, ConvertStopped, convertSupport, type ConvertSupport, jobConverts, outputHeight, probeMedia, remuxArgs, runFfmpeg, SUBTITLE_FORMATS, type ConvertSpec, type RemuxInput, type RemuxTrack } from "../lib/convert.js";
 import { AppError, errnoIs } from "../lib/errors.js";
 import { failureOf, type Failure } from "../lib/failure.js";
@@ -115,24 +116,34 @@ export class ConvertService {
     private readonly trash: (actor: Actor, safe: SafePath, taskId: string) => Promise<void>
   ) {}
 
-  private supported: Promise<ConvertSupport> | null = null;
+  private supported: { choice: DeviceChoice; found: Promise<ConvertSupport> } | null = null;
 
-  /** What can be made here, found out once. */
+  /** What can be made here, found out once for each device the administrator can choose. */
   support(): Promise<ConvertSupport> {
-    this.supported ??= Promise.all([convertSupport(this.ffmpeg), this.accel()]).then(([support, accel]) => {
-      if (!support.available || !accel) return support;
-      const onGpu = [...accel.codecs.map((codec) => `${codec}-hw`), ...accel.deep.map((codec) => `${codec}-hw-10`)];
-      return { ...support, videoCodecs: [...support.videoCodecs, ...onGpu], hardware: { device: accel.device, codecs: accel.codecs } };
-    });
-    return this.supported;
+    const choice = readDeviceChoice(this.db);
+    if (this.supported?.choice !== choice) {
+      this.supported = {
+        choice,
+        found: Promise.all([convertSupport(this.ffmpeg), this.accel()]).then(([support, accel]) => {
+          if (!support.available || !accel) return support;
+          const onGpu = [...accel.codecs.map((codec) => `${codec}-hw`), ...accel.deep.map((codec) => `${codec}-hw-10`)];
+          return { ...support, videoCodecs: [...support.videoCodecs, ...onGpu], hardware: { device: accel.device, codecs: accel.codecs } };
+        })
+      };
+    }
+    return this.supported.found;
   }
 
-  private detected: Promise<ConvertAccel | null> | null = null;
+  private detected: { choice: DeviceChoice; found: Promise<ConvertAccel | null> } | null = null;
 
-  /** The GPU conversions are handed to, looked for once. */
+  /**
+   * The GPU conversions are handed to. The device is chosen in the database, which the workers share with the server,
+   * so it is read each time and looked for again only when the choice has changed.
+   */
   private accel(): Promise<ConvertAccel | null> {
-    this.detected ??= detectConvertAccel(this.ffmpeg).catch(() => null);
-    return this.detected;
+    const choice = readDeviceChoice(this.db);
+    if (this.detected?.choice !== choice) this.detected = { choice, found: detectConvertAccel(this.ffmpeg, choice).catch(() => null) };
+    return this.detected.found;
   }
 
   private async folder(ref: FileRef): Promise<SafePath> {

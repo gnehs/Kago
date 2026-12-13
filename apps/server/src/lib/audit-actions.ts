@@ -84,6 +84,7 @@ export const auditActions = {
   convert_job_skipped: normal("task"),
 
   sso_update: normal("settings"),
+  transcode_device_update: normal("settings"),
   root_create: normal("settings"),
   root_update: normal("settings"),
   root_delete: normal("settings"),

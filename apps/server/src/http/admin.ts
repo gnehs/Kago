@@ -96,6 +96,18 @@ export const register = adminOnly((app, s) => {
     return s.compatibility.check();
   });
 
+  app.get("/api/transcode/device", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return s.transcodeDevice.state();
+  });
+  app.put("/api/transcode/device", async (request, reply) => {
+    reply.header("Cache-Control", "no-store");
+    const before = await s.transcodeDevice.state();
+    const { state, device } = await s.transcodeDevice.set(request.body);
+    auditAs(request.actor, "transcode_device_update", { device, from: before.device });
+    return state;
+  });
+
   app.get("/api/permissions", async (request) => {
     const query = z.object({ rootId: z.string().optional() }).parse(request.query);
     return s.permissions.list(query.rootId);

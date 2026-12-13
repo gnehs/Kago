@@ -23,6 +23,7 @@ import type { StorageService } from "../services/storage.service.js";
 import type { SyncService } from "../services/sync.service.js";
 import type { TaskQueue } from "../services/task-queue.js";
 import type { TaskService } from "../services/task.service.js";
+import type { TranscodeDeviceService } from "../services/transcode-device.service.js";
 import type { TrashService } from "../services/trash.service.js";
 import type { WorkspaceService } from "../services/workspace.service.js";
 import type { RemoteManager } from "../storage/remote-manager.js";
@@ -46,6 +47,7 @@ export type Services = {
   oidc: OidcService;
   media: MediaService;
   compatibility: CompatibilityService;
+  transcodeDevice: TranscodeDeviceService;
   images: ImageService;
   apps: ExternalAppService;
   iconLibrary: IconLibraryService;

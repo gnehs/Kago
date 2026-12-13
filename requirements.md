@@ -3077,6 +3077,7 @@ Kago 不會從使用者填的網址抓東西，唯一的例外是確認它允不
   user_disable
   set_avatar
   sso_update
+  transcode_device_update
   sso_link
   sso_unlink
 
