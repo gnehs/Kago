@@ -96,7 +96,7 @@ export function TasksPage() {
           <KagoIconButton label={showFinished ? t("Hide finished") : t("Show finished")} size="sm" active={showFinished} onClick={() => setShowFinished((on) => !on)}>
             {showFinished ? <ChevronDown /> : <ChevronUp />}
           </KagoIconButton>
-          <Button className="h-5 px-2 text-xs" onClick={() => void clear()}>
+          <Button size="sm" onClick={() => void clear()}>
             {t("Clear")}
           </Button>
         </KagoStatusBar>

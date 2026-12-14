@@ -140,11 +140,11 @@ export function TaskRow({ task, position }: { task: FileTask; position?: number 
         reason={task.error_message ? taskErrorLabel(task.error_message) : taskStatus(task).label}
         action={
           locked ? (
-            <Button className="h-6 px-2 text-xs" onClick={() => void extractWithPassword(queryClient, locked, task.error_message ?? "")}>
+            <Button size="sm" onClick={() => void extractWithPassword(queryClient, locked, task.error_message ?? "")}>
               {t("Enter password")}
             </Button>
           ) : canRetryTask(task) ? (
-            <Button className="h-6 px-2 text-xs" onClick={() => void act("retry")}>
+            <Button size="sm" onClick={() => void act("retry")}>
               {t("Retry")}
             </Button>
           ) : null
@@ -175,12 +175,12 @@ export function TaskRow({ task, position }: { task: FileTask; position?: number 
       {task.status === "done" ? <Check className="size-4 shrink-0 text-success" aria-label={taskStatus(task).label} /> : <Ban className="size-4 shrink-0 text-muted" aria-label={taskStatus(task).label} />}
       <TaskTitle task={task} />
       {downloadHref ? (
-        <Button className="h-6 px-2 text-xs" onClick={() => triggerDownload(downloadHref)}>
+        <Button size="sm" onClick={() => triggerDownload(downloadHref)}>
           {t("Download")}
         </Button>
       ) : null}
       {canRetryTask(task) ? (
-        <Button className="h-6 px-2 text-xs" onClick={() => void act("retry")}>
+        <Button size="sm" onClick={() => void act("retry")}>
           {t("Retry")}
         </Button>
       ) : null}

@@ -58,7 +58,7 @@ export function UploadRow({ upload }: { upload: Upload }) {
         reason={upload.error}
         action={
           upload.retry ? (
-            <Button className="h-6 px-2 text-xs" onClick={upload.retry.run}>
+            <Button size="sm" onClick={upload.retry.run}>
               {t("Retry the remaining {count} item | Retry the remaining {count} items", { count: upload.retry.remaining })}
             </Button>
           ) : null
