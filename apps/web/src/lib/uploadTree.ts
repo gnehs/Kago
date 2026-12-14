@@ -37,6 +37,22 @@ const isSystemFile = (name: string) => name.startsWith("._") || systemNames.has(
 
 const joinRelative = (dir: string, name: string) => (dir ? `${dir}/${nfc(name)}` : nfc(name));
 
+/**
+ * An upload before it has been read: what is at its top is known at once, so it can be shown where it lands, while
+ * reading the whole of a dropped folder may take a while. `read` reports how many items it has found as it goes.
+ */
+export type UploadSource = {
+  top: Array<{ name: string; kind: "file" | "folder" }>;
+  read: (found: (count: number) => void) => Promise<UploadTree>;
+};
+
+/** A tree that is already read, as a source. */
+export function readSource(tree: UploadTree): UploadSource {
+  const folders = [...new Set(tree.dirs.map((dir) => dir.split("/")[0]!))].map((name) => ({ name, kind: "folder" as const }));
+  const files = tree.files.filter((entry) => !entry.dir).map(({ file }) => ({ name: nfc(file.name), kind: "file" as const }));
+  return { top: [...folders, ...files], read: async () => tree };
+}
+
 export const flatTree = (files: File[]): UploadTree => ({ dirs: [], files: files.map((file) => ({ file, dir: "" })) });
 
 /** Files picked through a `webkitdirectory` input, which only reports each file's relative path. */
@@ -67,31 +83,47 @@ async function readChildren(entry: FileSystemDirectoryEntry): Promise<FileSystem
   }
 }
 
-async function walk(entry: FileSystemEntry, dir: string, tree: UploadTree): Promise<void> {
+async function walk(entry: FileSystemEntry, dir: string, tree: UploadTree, found: () => void): Promise<void> {
   if (isSystemFile(entry.name)) return;
+  found();
   if (entry.isFile) {
     tree.files.push({ file: await readFile(entry as FileSystemFileEntry), dir });
     return;
   }
   const path = joinRelative(dir, entry.name);
   tree.dirs.push(path);
-  for (const child of await readChildren(entry as FileSystemDirectoryEntry)) await walk(child, path, tree);
+  for (const child of await readChildren(entry as FileSystemDirectoryEntry)) await walk(child, path, tree, found);
 }
 
 /**
  * Reads a drop of files and folders. A dropped folder shows up in `dataTransfer.files` as an unreadable
  * File, so folders are walked through their entries instead. Returns null when the drop carries no files.
  */
-export function droppedTree(dataTransfer: DataTransfer): Promise<UploadTree> | null {
+export function droppedTree(dataTransfer: DataTransfer): UploadSource | null {
   if (dataTransfer.files.length === 0) return null;
   // The entries are only reachable while the drop event is being dispatched, so collect them before any await.
   const entries = Array.from(dataTransfer.items)
     .filter((item) => item.kind === "file")
     .map((item) => item.webkitGetAsEntry?.() ?? null);
-  if (entries.length === 0 || entries.includes(null)) return Promise.resolve(flatTree(Array.from(dataTransfer.files)));
-  return (async () => {
-    const tree: UploadTree = { dirs: [], files: [] };
-    for (const entry of entries) await walk(entry!, "", tree);
-    return tree;
-  })();
+  if (entries.length === 0 || entries.includes(null)) return readSource(flatTree(Array.from(dataTransfer.files)));
+  return {
+    top: entries.filter((entry) => !isSystemFile(entry!.name)).map((entry) => ({ name: nfc(entry!.name), kind: entry!.isFile ? "file" : "folder" })),
+    async read(found) {
+      const tree: UploadTree = { dirs: [], files: [] };
+      let count = 0;
+      let said = 0;
+      const tick = () => {
+        count += 1;
+        // Told a few times a second at most: a folder of thousands is read faster than it can be redrawn.
+        const now = performance.now();
+        if (now - said > 200) {
+          said = now;
+          found(count);
+        }
+      };
+      for (const entry of entries) await walk(entry!, "", tree, tick);
+      found(count);
+      return tree;
+    }
+  };
 }

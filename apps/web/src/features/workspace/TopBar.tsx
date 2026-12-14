@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronDown, CircleUserRound, Info, ListChecks, LogOut, Search, Settings, X } from "lucide-react";
+import { ArrowUp, ChevronDown, CircleUserRound, Info, ListChecks, LogOut, Search, Settings, X } from "lucide-react";
 import { api } from "@/api/client";
 import { useRoots, useTasks } from "@/api/hooks";
 import { avatarUrl, KagoAvatar } from "@/components/kago/avatar";
@@ -12,19 +12,18 @@ import { Button } from "@/components/ui/button";
 import { KagoLocationIcon } from "@/components/kago/app-icon";
 import { BrandMark } from "@/components/kago/brand-mark";
 import { markSignedOut } from "@/features/auth/sso";
-import { TaskRow } from "@/features/tasks/TaskRow";
-import { UploadRow } from "@/features/tasks/UploadRow";
-import { isActiveTask, isFinishedTask, tasksProgress, useShownTasks } from "@/features/tasks/taskUtils";
+import { UploadsNote } from "@/features/tasks/UploadRow";
+import { WorkRow, workKey } from "@/features/tasks/WorkRow";
+import { taskFraction, useShownTasks, workCountLabel } from "@/features/tasks/taskUtils";
 import { useClearFinishedTasks } from "@/features/tasks/useClearFinishedTasks";
-import { formatDuration, formatSize } from "@/lib/format";
-import { groupTasks } from "@/lib/taskLayout";
+import { groupWork, workSummary } from "@/lib/workModel";
 import { displayPath } from "@/lib/paths";
 import { useCompact } from "@/lib/useCompact";
 import { cn } from "@/lib/utils";
 import { ExternalAppGlyph } from "@/components/kago/external-app-icon";
 import { FileIcon } from "@/components/kago/file-icon";
 import { appIcons } from "@/features/windows/AppWindow";
-import { uploadsTotal, useUploadStore } from "@/stores/uploads";
+import { useUploadStore } from "@/stores/uploads";
 import { activeWindowId, fileWindows, folderTitle, minimizeWindows, requestCloseWindow, useWorkspaceStore, type AppWindow, type ExternalWindow, type PreviewWindow } from "@/stores/workspace";
 import type { Actor, FileWindow } from "@/types/kago";
 import { t } from "@/lib/i18n";
@@ -252,9 +251,9 @@ function UserMenu({ user }: { user: Actor }) {
 }
 
 /**
- * Live task indicator; the popover lists the latest tasks without leaving the desktop.
- * While this tab uploads it grows into a pill, as an island does, with how long is left and how fast it goes:
- * an upload stops when the tab closes, so it is kept in sight rather than in a card over the windows.
+ * All the work under way, uploads and tasks alike, in one button: a ring that fills as the work goes, and how many
+ * pieces there are. While this tab uploads, an arrow says so, since closing the tab would stop it. The popover
+ * lists the latest of it without leaving the desktop.
  */
 function TaskStatus() {
   const tasks = useTasks();
@@ -262,29 +261,20 @@ function TaskStatus() {
   const clear = useClearFinishedTasks();
   const [open, setOpen] = useState(false);
   const all = useShownTasks(tasks.data ?? []);
-  const active = all.filter(isActiveTask);
-  const activeCount = active.length;
+  const summary = workSummary(all, uploads, taskFraction);
+  const count = summary.running + summary.waiting;
   // The same order as the tasks window: what is under way or needs a look, the queue, then what finished.
-  const { pinned, queue, finished } = groupTasks(all);
+  const { pinned, queue, finished } = groupWork(all, uploads);
   const visible = [...pinned, ...queue, ...finished].slice(0, 5);
-  const upload = uploads.length > 0 ? uploadsTotal(uploads) : null;
-
-  const tasksLabel = activeCount > 0 ? t("{count} task in progress | {count} tasks in progress", { count: activeCount }) : t("Tasks");
-  const label = upload
-    ? [t("Uploading {name}", { name: uploads.length === 1 ? uploads[0]!.label : t("{count} file | {count} files", { count: upload.files }) }), upload.remaining !== null && !upload.sent ? t("{duration} left", { duration: formatDuration(upload.remaining) }) : null].filter(Boolean).join(" · ")
-    : tasksLabel;
+  const counted = workCountLabel(summary);
+  const label = counted ?? t("Tasks");
 
   return (
     <KagoPopover
       label={label}
       open={open}
       onOpenChange={setOpen}
-      className={cn(
-        // The width eases between the button and the pill; where a browser cannot ease to a width that fits, it snaps.
-        "h-7 w-7 [interpolate-size:allow-keywords] transition-[width] duration-300 ease-out pointer-coarse:h-9 pointer-coarse:w-9",
-        upload && "kago-island w-auto gap-1.5 rounded-full pr-2.5 pl-1.5 text-ink hover:text-ink",
-        !upload && activeCount > 0 && "text-accent hover:text-accent"
-      )}
+      className={cn("h-7 w-7 [interpolate-size:allow-keywords] transition-[width] duration-300 ease-out pointer-coarse:h-9 pointer-coarse:w-9", count > 0 && "w-auto gap-1 rounded-full pr-2 pl-1.5 text-accent hover:text-accent pointer-coarse:w-auto")}
       // It hangs a little below the bar rather than from its edge, and keeps off the side of the screen.
       sideOffset={10}
       // Nothing is ruled across the glass: a line drawn on it is lighter than what shows through and reads as a scratch. Each task is a card of its own, and space sets the rest apart.
@@ -293,14 +283,14 @@ function TaskStatus() {
         <>
           <header className="flex h-6 shrink-0 items-center gap-2 px-1.5">
             <h2 className="m-0 min-w-0 flex-1 truncate font-semibold">{t("Tasks")}</h2>
-            {activeCount > 0 ? <span className="shrink-0 text-xs text-muted">{tasksLabel}</span> : null}
+            {counted ? <span className="shrink-0 text-xs text-muted">{counted}</span> : null}
           </header>
-          {visible.length === 0 && uploads.length === 0 ? (
+          {summary.uploading > 0 ? <UploadsNote /> : null}
+          {visible.length === 0 ? (
             <KagoEmptyState className="px-4 pt-2 pb-4" icon={<ListChecks />} title={t("No tasks right now")} />
           ) : (
             <div className="flex max-h-96 scroll-fade flex-col gap-1.5 overflow-y-auto">
-              {uploads.map((item) => <UploadRow key={`upload:${item.id}`} upload={item} />)}
-              {visible.map((task) => <TaskRow key={task.id} task={task} position={queue.indexOf(task) + 1} />)}
+              {visible.map((work) => <WorkRow key={workKey(work)} work={work} position={queue.indexOf(work) + 1} />)}
             </div>
           )}
           {/* What can be pressed is a button, raised like any other; a line of text here read as one more remark. */}
@@ -314,7 +304,7 @@ function TaskStatus() {
             >
               {t("See all tasks")}
             </Button>
-            {all.some(isFinishedTask) ? (
+            {finished.length > 0 ? (
               <Button className="min-w-0 flex-1" onClick={() => void clear()}>
                 {t("Clear finished")}
               </Button>
@@ -323,17 +313,13 @@ function TaskStatus() {
         </>
       }
     >
-      {upload ? (
+      {count > 0 ? (
         <>
-          <KagoProgressRing className="shrink-0 text-accent" value={upload.total > 0 ? upload.loaded / upload.total : 0} />
-          <span className="text-xs whitespace-nowrap tabular-nums">
-            {upload.sent ? t("Processing…") : upload.remaining !== null ? formatDuration(upload.remaining) : t("Uploading…")}
-          </span>
-          {!upload.sent && upload.speed > 0 ? <span className="hidden text-xs whitespace-nowrap text-muted tabular-nums sm:inline">{formatSize(upload.speed)}/s</span> : null}
+          {/* A ring that fills as the work goes, not one that turns for as long as there is any. */}
+          <KagoProgressRing className="shrink-0" value={summary.progress} />
+          <span className="text-xs font-medium tabular-nums">{count}</span>
+          {summary.uploading > 0 ? <ArrowUp className="size-3.5! shrink-0" aria-hidden /> : null}
         </>
-      ) : activeCount > 0 ? (
-        // A ring that fills as the tasks go, not one that turns for as long as there are any.
-        <KagoProgressRing value={tasksProgress(active)} />
       ) : (
         <ListChecks />
       )}

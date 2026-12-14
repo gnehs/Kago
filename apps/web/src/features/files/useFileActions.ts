@@ -4,12 +4,12 @@ import { api, ApiError, apiLines, apiTask, serverMessage } from "@/api/client";
 import { errorMessage } from "@/lib/format";
 import { baseName, ensureZipName, joinLogicalPath, nfc, parentPath } from "@/lib/paths";
 import { run } from "@/lib/run";
-import type { UploadTree } from "@/lib/uploadTree";
+import type { UploadSource, UploadTree } from "@/lib/uploadTree";
 import type { FileRef } from "@/stores/clipboard";
 import { promptText } from "@/stores/dialogs";
 import { toast } from "@/stores/toast";
 import { followTask } from "@/features/tasks/taskToast";
-import { isUploadCancelled, startUpload, uploadLabel } from "@/stores/uploads";
+import { isUploadCancelled, startUpload } from "@/stores/uploads";
 import { folderTitle, useWorkspaceStore } from "@/stores/workspace";
 import { startExtract } from "./ArchivePassword";
 import { commonFolder, createTask, downloadFiles, newFolderIn, outermost, pasteClipboard, renameFile, setClipboard, transferFiles, trashFiles } from "./fileActions";
@@ -84,15 +84,27 @@ export function useFileActions(window: FileWindow) {
         await transferFiles(queryClient, "move", refs(sources), here(folder.path), window.id);
       }, t("Couldn’t create the folder")),
     /**
-     * Creates the tree's folders, then uploads its files folder by folder in batches the server accepts. Whatever the
-     * destination already has the name of is asked about first, as a copy asks.
+     * Shows the upload where it lands at once, reads what was dropped, asks about whatever the destination already
+     * has the name of (as a copy asks), and then, in its turn behind the uploads before it, creates the tree's
+     * folders and uploads its files folder by folder in batches the server accepts.
      */
-    upload: (source: UploadTree | Promise<UploadTree>, path = window.logicalPath, rootSlug = window.rootSlug) =>
-      run(async () => {
-        const tree = await source;
-        if (tree.files.length === 0 && tree.dirs.length === 0) return;
-        const choices = await askUploadConflicts(queryClient, tree, { rootSlug, path }, window.id);
-        if (!choices) return;
+    upload: (source: UploadSource, path = window.logicalPath, rootSlug = window.rootSlug) => {
+      const job = startUpload({ destination: { rootSlug, path, name: folderTitle(rootSlug, path) }, items: source.top });
+      return run(async () => {
+        let tree: UploadTree;
+        try {
+          tree = await source.read(job.found);
+        } catch (error) {
+          job.discard();
+          throw error;
+        }
+        if (job.cancelled) return;
+        if (tree.files.length === 0 && tree.dirs.length === 0) return job.discard();
+        const choices = await askUploadConflicts(queryClient, tree, { rootSlug, path }, window.id).catch((error: unknown) => {
+          job.discard();
+          throw error;
+        });
+        if (!choices || job.cancelled) return choices ? undefined : job.discard();
         const topOf = (dir: string) => dir.split("/")[0]!;
         const choiceOf = (dir: string) => choices[nfc(topOf(dir))];
         /** Where the folders at the top of the tree were made: a folder kept beside its namesake has a name of the server's choosing. */
@@ -104,7 +116,7 @@ export function useFileActions(window: FileWindow) {
         };
         const dirs = tree.dirs.filter((dir) => choiceOf(dir) !== "skip");
         const files = tree.files.filter(({ file, dir }) => (dir ? choiceOf(dir) : choices[nfc(file.name)]) !== "skip");
-        if (files.length === 0 && dirs.length === 0) return;
+        if (files.length === 0 && dirs.length === 0) return job.discard();
         const byDir = new Map<string, File[]>();
         for (const { file, dir } of files) byDir.set(dir, [...(byDir.get(dir) ?? []), file]);
         const batches: Array<{ dir: string; files: File[]; bytes: number }> = [];
@@ -114,83 +126,77 @@ export function useFileActions(window: FileWindow) {
             batches.push({ dir, files: batch, bytes: batch.reduce((sum, file) => sum + file.size, 0) });
           }
         }
-        const totalBytes = batches.reduce((sum, batch) => sum + batch.bytes, 0);
-        const uploadName = uploadLabel(files.map(({ file }) => file));
+        // What is at the top once the skipped are left out, and which of it each file, in the order they are sent, belongs to.
+        const items: Array<{ name: string; kind: "file" | "folder" }> = [...new Set(dirs.map(topOf))].map((name) => ({ name, kind: "folder" }));
+        const folderAt = new Map(items.map((item, index) => [item.name, index]));
+        const planned = batches.flatMap((batch) =>
+          batch.files.map((file) => {
+            if (batch.dir) return { name: nfc(file.name), size: file.size, item: folderAt.get(topOf(batch.dir))! };
+            items.push({ name: nfc(file.name), kind: "file" as const });
+            return { name: nfc(file.name), size: file.size, item: items.length - 1 };
+          })
+        );
+        job.plan({ items, files: planned, folders: dirs.length });
         /** Where a run stopped, so the next one goes on from there: what has gone across is not sent again, nor asked about again. */
         let dirsMade = 0;
         let batchesSent = 0;
         let sentBytes = 0;
-        let sentFiles = 0;
         /** The batch that was in flight when a run failed. Some of its files may have arrived. */
         let interrupted = -1;
 
-        const sendRemaining = async () => {
-          const job = startUpload({ label: uploadName, files: files.length, total: totalBytes, done: sentFiles, loaded: sentBytes });
-          try {
-            for (; dirsMade < dirs.length; dirsMade++) {
-              const dir = dirs[dirsMade]!;
-              const top = dir === topOf(dir);
-              const choice = choiceOf(dir);
-              // A folder merged into its namesake has the folders inside it merged in turn.
-              const conflict = choice?.startsWith("merge_") ? "merge" : top ? choice : undefined;
-              const full = target(dir);
-              const made = await api<{ path: string }>("/api/fs/mkdir", { method: "POST", body: JSON.stringify({ rootSlug, path: parentPath(full), name: full.slice(full.lastIndexOf("/") + 1), conflict }) });
-              if (top) placed.set(dir, made.path);
+        const sendRemaining = async (send: <T>(path: string, form: FormData) => Promise<T>) => {
+          for (; dirsMade < dirs.length; dirsMade++) {
+            const dir = dirs[dirsMade]!;
+            const top = dir === topOf(dir);
+            const choice = choiceOf(dir);
+            // A folder merged into its namesake has the folders inside it merged in turn.
+            const conflict = choice?.startsWith("merge_") ? "merge" : top ? choice : undefined;
+            const full = target(dir);
+            const made = await api<{ path: string }>("/api/fs/mkdir", { method: "POST", body: JSON.stringify({ rootSlug, path: parentPath(full), name: full.slice(full.lastIndexOf("/") + 1), conflict }) });
+            if (top) placed.set(dir, made.path);
+          }
+          for (; batchesSent < batches.length; batchesSent++) {
+            const { dir, files: batch, bytes } = batches[batchesSent]!;
+            const choice = dir ? choiceOf(dir) : undefined;
+            // A file at the top meets its namesake as was chosen for it; one in a merged folder, as was chosen for the files both folders have.
+            const conflicts: Record<string, string> = {};
+            for (const file of batch) {
+              const action = dir ? (choice?.startsWith("merge_") ? choice.slice("merge_".length) : undefined) : choices[nfc(file.name)];
+              if (action) conflicts[nfc(file.name)] = action;
+              // A file the interrupted batch got across has itself for a namesake now; leaving it be is right, and one that never arrived is not in conflict.
+              // One to be kept beside its namesake is sent again either way: a second copy can be seen and removed, a missing file cannot.
+              else if (batchesSent === interrupted) conflicts[nfc(file.name)] = "skip";
             }
-            for (; batchesSent < batches.length; batchesSent++) {
-              const { dir, files: batch, bytes } = batches[batchesSent]!;
-              const choice = dir ? choiceOf(dir) : undefined;
-              // A file at the top meets its namesake as was chosen for it; one in a merged folder, as was chosen for the files both folders have.
-              const conflicts: Record<string, string> = {};
-              for (const file of batch) {
-                const action = dir ? (choice?.startsWith("merge_") ? choice.slice("merge_".length) : undefined) : choices[nfc(file.name)];
-                if (action) conflicts[nfc(file.name)] = action;
-                // A file the interrupted batch got across has itself for a namesake now; leaving it be is right, and one that never arrived is not in conflict.
-                // One to be kept beside its namesake is sent again either way: a second copy can be seen and removed, a missing file cannot.
-                else if (batchesSent === interrupted) conflicts[nfc(file.name)] = "skip";
-              }
-              const form = new FormData();
-              form.append("rootSlug", rootSlug);
-              form.append("path", target(dir));
-              if (Object.keys(conflicts).length > 0) form.append("conflicts", JSON.stringify(conflicts));
-              for (const file of batch) form.append("file", file, nfc(file.name));
-              await job.send("/api/fs/upload", form);
-              sentBytes += bytes;
-              sentFiles += batch.length;
-            }
-          } finally {
-            job.end();
+            const form = new FormData();
+            form.append("rootSlug", rootSlug);
+            form.append("path", target(dir));
+            if (Object.keys(conflicts).length > 0) form.append("conflicts", JSON.stringify(conflicts));
+            for (const file of batch) form.append("file", file, nfc(file.name));
+            await send("/api/fs/upload", form);
+            sentBytes += bytes;
           }
         };
 
         const remaining = () => dirs.length - dirsMade + batches.slice(batchesSent).reduce((sum, batch) => sum + batch.files.length, 0);
         const attempt = async (): Promise<void> => {
           try {
-            await sendRemaining();
+            await job.run(sendRemaining, sentBytes);
           } catch (error) {
             interrupted = dirsMade < dirs.length ? -1 : batchesSent;
             // Whatever made it across before the failure is already on disk.
             await refreshRoot(rootSlug);
-            if (isUploadCancelled(error)) {
-              toast(t("Upload cancelled"));
-              return;
-            }
-            // A large upload runs long enough for no one to be watching when it fails, so what went wrong waits to be read.
+            if (isUploadCancelled(error)) return job.stop();
             const count = remaining();
-            toast(errorMessage(error, t("Upload failed")), "error", {
-              ongoing: true,
-              action: { label: t("Retry the remaining {count} item | Retry the remaining {count} items", { count }), run: () => void run(attempt, t("Upload failed")) }
-            });
+            job.fail(errorMessage(error, t("Upload failed")), { remaining: count, run: () => void run(attempt, t("Upload failed")) });
             return;
           }
+          // The files stay shown as on their way until the listing has them.
           await refreshRoot(rootSlug);
-          // A drop on a folder row, or on one in the sidebar, lands inside that folder, out of sight; say so.
-          const folder = path === window.logicalPath && rootSlug === window.rootSlug ? "" : folderTitle(rootSlug, path);
-          if (files.length > 0) toast(folder ? t("Uploaded {count} file to “{folder}” | Uploaded {count} files to “{folder}”", { count: files.length, folder }) : t("Uploaded {count} file | Uploaded {count} files", { count: files.length }));
-          else toast(folder ? t("Created {count} folder in “{folder}” | Created {count} folders in “{folder}”", { count: dirs.length, folder }) : t("Created {count} folder | Created {count} folders", { count: dirs.length }));
+          job.finish();
         };
         await attempt();
-      }, t("Upload failed")),
+      }, t("Upload failed"));
+    },
     rename: (item: FileItem) => renameFile(queryClient, { rootSlug: window.rootSlug, path: item.path, name: item.name, kind: item.kind }, clearSelection, window.id),
     /** Asks for a pattern and names the items by it. What is beside each of them, in its own folder, has its name taken. */
     renameMany: (items: FileItem[]) =>

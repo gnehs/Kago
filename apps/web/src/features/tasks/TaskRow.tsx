@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "@/api/keys";
-import { Ban, Check, CircleAlert, Pause, Play, X } from "lucide-react";
+import { Ban, Check, CircleAlert, Pause, Play, Square } from "lucide-react";
 import { api, downloadUrl } from "@/api/client";
 import { useRoots } from "@/api/hooks";
 import { KagoIconButton } from "@/components/kago/icon-button";
@@ -16,16 +16,55 @@ import type { FileTask } from "@/types/kago";
 import { canCancelTask, canRetryTask, compressDownloadTarget, isCountingTask, taskErrorLabel, taskLeftLabel, taskProgressLabel, taskProgressMax, taskProgressValue, taskSentence, taskSpeedLabel, taskStatus } from "./taskUtils";
 import { t } from "@/lib/i18n";
 
-/** What a task is doing as a sentence: the verb stays whole, the subject gives way first, the destination after it. */
+/**
+ * What a piece of work is doing as a sentence: the verb stays whole, the subject gives way first, the destination
+ * after it. Neither is cut down to a stub of dots: the subject keeps a few letters, and the destination, where
+ * there is no room for a word of it, is left out.
+ */
+export function WorkTitle({ verb, subject, destination }: { verb: string; subject: string | null; destination: string | null }) {
+  return (
+    <span className="@container/title flex min-w-0 flex-1" title={[verb, subject, destination && `→ ${destination}`].filter(Boolean).join(" ")}>
+      <span className="flex min-w-0 flex-1 items-baseline gap-1.5 overflow-hidden">
+        <span className="shrink-0 font-medium">{verb}</span>
+        {subject ? <span className="min-w-14 shrink-[3] truncate">{subject}</span> : null}
+        {destination ? <span className="min-w-14 shrink truncate text-muted @max-[10rem]/title:hidden">→ {destination}</span> : null}
+      </span>
+    </span>
+  );
+}
+
 function TaskTitle({ task }: { task: FileTask }) {
   const roots = useRoots().data;
-  const { verb, subject, destination } = taskSentence(task, (slug) => roots?.find((root) => root.slug === slug)?.name);
+  return <WorkTitle {...taskSentence(task, (slug) => roots?.find((root) => root.slug === slug)?.name)} />;
+}
+
+/** Stopping work is not closing a card, so it does not wear the X a notification is closed with. */
+export function StopButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <span className="flex min-w-0 flex-1 items-baseline gap-1.5" title={[verb, subject, destination && `→ ${destination}`].filter(Boolean).join(" ")}>
-      <span className="shrink-0 font-medium">{verb}</span>
-      {subject ? <span className="min-w-0 shrink-[3] truncate">{subject}</span> : null}
-      {destination ? <span className="min-w-0 shrink truncate text-muted">→ {destination}</span> : null}
-    </span>
+    <KagoIconButton label={label} size="sm" onClick={onClick}>
+      <Square className="size-3! fill-current" />
+    </KagoIconButton>
+  );
+}
+
+/** A thin line of a card, for work that waits or is over: it has a border and no shadow, so what is under way stands out. */
+export function LineCard({ children }: { children: ReactNode }) {
+  return <div className="kago-card flex h-8 shrink-0 items-center gap-2 rounded-md border border-line pr-1.5 pl-2 text-ink shadow-none">{children}</div>;
+}
+
+/** Work that wants a look: what it is, why it stopped, and what would get it going again. A narrow card puts the reason on a line of its own. */
+export function AttentionCard({ title, label, reason, action }: { title: ReactNode; label: string; reason: string; action: ReactNode }) {
+  return (
+    <div className="kago-card @container shrink-0 rounded-md border border-line text-ink">
+      <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 pr-1.5 pl-3">
+        <CircleAlert className="size-4 shrink-0 text-danger" aria-label={label} />
+        {title}
+        <span className="min-w-0 shrink truncate text-xs text-danger @max-sm:order-last @max-sm:basis-full @max-sm:pl-6" title={reason}>
+          {reason}
+        </span>
+        {action}
+      </div>
+    </div>
   );
 }
 
@@ -49,11 +88,7 @@ export function ProgressCard({ title, value, max, left, right, cancel, detail }:
             {right ? <span className="shrink-0 tabular-nums">{right}</span> : null}
           </div>
         </div>
-        {cancel ? (
-          <KagoIconButton label={cancel.label} size="sm" onClick={cancel.onClick}>
-            <X />
-          </KagoIconButton>
-        ) : null}
+        {cancel ? <StopButton {...cancel} /> : null}
       </div>
     </KagoTooltip>
   );
@@ -73,7 +108,7 @@ export function TaskRow({ task, position }: { task: FileTask; position?: number 
       await queryClient.invalidateQueries({ queryKey: keys.tasks() });
     });
   }
-  const cancel = canCancelTask(task) ? { label: t("Cancel"), onClick: () => void act("cancel") } : null;
+  const cancel = canCancelTask(task) ? { label: t("Stop"), onClick: () => void act("cancel") } : null;
 
   if (task.status === "running" || task.status === "cancelling") {
     const speed = taskSpeedLabel(task);
@@ -99,15 +134,12 @@ export function TaskRow({ task, position }: { task: FileTask; position?: number 
   if (task.status === "failed" || task.status === "interrupted") {
     const locked = lockedExtract(task);
     return (
-      <div className="kago-card @container shrink-0 rounded-md border border-line text-ink">
-        {/* In a narrow card the reason goes on a line of its own, so that neither it nor the title is cut to nothing. */}
-        <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 pr-1.5 pl-3">
-          <CircleAlert className="size-4 shrink-0 text-danger" aria-label={taskStatus(task).label} />
-          <TaskTitle task={task} />
-          <span className="min-w-0 shrink truncate text-xs text-danger @max-sm:order-last @max-sm:basis-full @max-sm:pl-6" title={task.error_message ? taskErrorLabel(task.error_message) : undefined}>
-            {task.error_message ? taskErrorLabel(task.error_message) : taskStatus(task).label}
-          </span>
-          {locked ? (
+      <AttentionCard
+        title={<TaskTitle task={task} />}
+        label={taskStatus(task).label}
+        reason={task.error_message ? taskErrorLabel(task.error_message) : taskStatus(task).label}
+        action={
+          locked ? (
             <Button className="h-6 px-2 text-xs" onClick={() => void extractWithPassword(queryClient, locked, task.error_message ?? "")}>
               {t("Enter password")}
             </Button>
@@ -115,35 +147,31 @@ export function TaskRow({ task, position }: { task: FileTask; position?: number 
             <Button className="h-6 px-2 text-xs" onClick={() => void act("retry")}>
               {t("Retry")}
             </Button>
-          ) : null}
-        </div>
-      </div>
+          ) : null
+        }
+      />
     );
   }
 
   if (task.status === "queued" || task.status === "paused") {
     const paused = task.status === "paused";
     return (
-      <div className="kago-card flex h-8 shrink-0 items-center gap-2 rounded-md border border-line pr-1.5 pl-2 text-ink shadow-none">
+      <LineCard>
         <span className="flex w-4 shrink-0 justify-end text-[11px] text-faint tabular-nums">{paused ? <Pause className="size-3.5" aria-label={taskStatus(task).label} /> : position}</span>
         <TaskTitle task={task} />
         {paused ? <span className="shrink-0 text-xs text-muted">{taskStatus(task).label}</span> : task.total_bytes > 0 ? <span className="shrink-0 text-xs text-faint tabular-nums">{formatSize(task.total_bytes)}</span> : null}
         <KagoIconButton label={paused ? t("Resume") : t("Pause")} size="sm" onClick={() => void act(paused ? "resume" : "pause")}>
           {paused ? <Play /> : <Pause />}
         </KagoIconButton>
-        {cancel ? (
-          <KagoIconButton label={cancel.label} size="sm" onClick={cancel.onClick}>
-            <X />
-          </KagoIconButton>
-        ) : null}
-      </div>
+        {cancel ? <StopButton {...cancel} /> : null}
+      </LineCard>
     );
   }
 
   const download = compressDownloadTarget(task);
   const downloadHref = download ? downloadUrl(download.rootSlug, download.path) : null;
   return (
-    <div className="kago-card flex h-8 shrink-0 items-center gap-2 rounded-md border border-line pr-1.5 pl-2 text-ink shadow-none">
+    <LineCard>
       {task.status === "done" ? <Check className="size-4 shrink-0 text-success" aria-label={taskStatus(task).label} /> : <Ban className="size-4 shrink-0 text-muted" aria-label={taskStatus(task).label} />}
       <TaskTitle task={task} />
       {downloadHref ? (
@@ -156,6 +184,6 @@ export function TaskRow({ task, position }: { task: FileTask; position?: number 
           {t("Retry")}
         </Button>
       ) : null}
-    </div>
+    </LineCard>
   );
 }

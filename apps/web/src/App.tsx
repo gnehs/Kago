@@ -21,6 +21,7 @@ import { TrackEditorHost } from "./features/convert/TrackEditor";
 import { VideoPage } from "./features/files/VideoPage";
 import { PublicSharePage } from "./features/shares/PublicSharePage";
 import { Workspace } from "./features/workspace/Workspace";
+import { useWorkspaceStore } from "./stores/workspace";
 
 export function App() {
   return (
@@ -41,7 +42,7 @@ export function App() {
       <BatchRenameDialogHost />
       <ArchivePasswordDialogHost />
       <AvatarDialogHost />
-      <KagoToaster />
+      <KagoToaster onOpenWork={() => useWorkspaceStore.getState().openApp("tasks")} />
     </>
   );
 }

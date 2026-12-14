@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import { useTasks } from "@/api/hooks";
 import { dismissToast, hasToast, toast, type Toast } from "@/stores/toast";
 import type { FileTask } from "@/types/kago";
-import { isActiveTask, isCountingTask, taskErrorLabel, taskProgressLabel, taskProgressMax, taskProgressValue, taskSpeedLabel, taskStatus, taskTypeLabel } from "./taskUtils";
+import { isActiveTask, isCountingTask, taskErrorLabel, taskProgressLabel, taskProgressMax, taskProgressValue, taskSentence, taskSpeedLabel, taskStatus, taskTypeLabel } from "./taskUtils";
+import { folderTitle } from "@/stores/workspace";
 import { t } from "@/lib/i18n";
 
 /** Task types whose completion is worth announcing; the rest finish quietly. */
@@ -16,15 +17,23 @@ const keyOf = (taskId: string) => `task:${taskId}`;
 /** The tasks this tab started whose notification is up, saying how they stand. */
 const followed = new Set<string>();
 
+/** The whole sentence the task's card says, as one line. */
+export function taskLine(task: FileTask) {
+  const { verb, subject, destination } = taskSentence(task, (slug) => folderTitle(slug, "/"));
+  return workLine(verb, subject, destination);
+}
+export const workLine = (verb: string, subject: string | null, destination: string | null) => [verb, subject, destination && `→ ${destination}`].filter(Boolean).join(" ");
+
 function show(task: FileTask) {
-  const label = taskTypeLabel(task);
+  const label = taskLine(task);
   const figures = taskProgressLabel(task);
   // There is nothing to count until the task is under way: until then it says only where it stands.
-  if (task.status === "queued" || task.status === "paused") toast(`${label} · ${taskStatus(task).label}`, "info", { key: keyOf(task.id), ongoing: true });
+  if (task.status === "queued" || task.status === "paused") toast(`${label} · ${taskStatus(task).label}`, "info", { key: keyOf(task.id), ongoing: true, work: true });
   else {
     toast(label, "info", {
       key: keyOf(task.id),
       ongoing: true,
+      work: true,
       progress: { value: taskProgressValue(task), max: taskProgressMax(task), detail: task.status === "running" ? figures : `${taskStatus(task).label} · ${figures}`, speed: taskSpeedLabel(task), unknown: isCountingTask(task) }
     });
   }

@@ -12,6 +12,8 @@ export type Toast = {
   ongoing?: boolean;
   /** How far along that work is, with the figures in words, and how fast it is going if that is known. */
   progress?: { value: number; max: number; detail: string; speed?: string; /** How far along it is cannot be told yet: the bar runs to and fro. */ unknown?: boolean };
+  /** It counts along with a piece of work under way: a task or an upload. Two or more of them are shown as one card. */
+  work?: boolean;
   /** What can be done about it from the notification itself; it stays up longer for it, and is dismissed once it is taken. */
   action?: { label: string; run: () => void };
 };
@@ -52,14 +54,14 @@ export const useToastStore = create<{
   }
 }));
 
-export function toast(message: string, kind: Toast["kind"] = "info", options: Pick<Toast, "key" | "ongoing" | "progress" | "action"> = {}) {
+export function toast(message: string, kind: Toast["kind"] = "info", options: Pick<Toast, "key" | "ongoing" | "progress" | "action" | "work"> = {}) {
   // Said again while it is still up, it is not said twice: the one that is there stays that much longer.
   // What is said under a key takes over the one already up under it, whatever that one said.
   const up = useToastStore
     .getState()
     .toasts.find((entry) => !entry.leaving && (options.key === undefined ? entry.key === undefined && entry.message === message && entry.kind === kind : entry.key === options.key));
   if (up) {
-    const next = { ...up, message, kind, ongoing: options.ongoing, progress: options.progress, action: options.action };
+    const next = { ...up, message, kind, ongoing: options.ongoing, progress: options.progress, action: options.action, work: options.work };
     useToastStore.setState((state) => ({ toasts: state.toasts.map((entry) => (entry.id === up.id ? next : entry)) }));
     arm(next);
     return;

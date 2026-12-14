@@ -71,8 +71,19 @@ export const isCountingTask = (task: FileTask) => Boolean(task.phase) && (task.s
 export const taskProgressValue = (task: FileTask) => (isCountingTask(task) ? 0 : task.total_bytes > 0 ? task.processed_bytes : task.processed_files);
 export const taskProgressMax = (task: FileTask) => Math.max(task.total_bytes > 0 ? task.total_bytes : task.total_files, 1);
 
-/** How far along several tasks are taken together, from 0 to 1: each counts the same, whatever it is counted in. */
-export const tasksProgress = (tasks: FileTask[]) => (tasks.length > 0 ? tasks.reduce((sum, task) => sum + taskProgressValue(task) / taskProgressMax(task), 0) / tasks.length : 0);
+/** How far along a task is, from 0 to 1. */
+export const taskFraction = (task: FileTask) => taskProgressValue(task) / taskProgressMax(task);
+
+/** All the work as the top bar and its panel name it: what is under way, how many of it are uploads, and what waits. */
+export function workCountLabel({ running, waiting, uploading }: { running: number; waiting: number; uploading: number }) {
+  if (running === 0 && waiting === 0) return null;
+  const parts = [];
+  if (running > 0) parts.push(t("{count} in progress", { count: running }));
+  if (waiting > 0) parts.push(t("{count} waiting", { count: waiting }));
+  const counted = parts.join(" · ");
+  return uploading > 0 ? t("{counted} ({count} upload) | {counted} ({count} uploads)", { counted, count: uploading }) : counted;
+}
+
 
 export function taskProgressLabel(task: FileTask) {
   if (isCountingTask(task)) {

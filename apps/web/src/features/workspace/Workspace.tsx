@@ -7,6 +7,7 @@ import { ExternalAppWindow } from "@/features/apps/ExternalAppWindow";
 import { FileWindowView } from "@/features/files/FileWindow";
 import { Shelf } from "@/features/shelves/Shelf";
 import { useTaskToasts } from "@/features/tasks/taskToast";
+import { useUploadToasts } from "@/features/tasks/uploadToast";
 import { PreviewWindowView } from "@/features/files/PreviewWindow";
 import { AppWindowView } from "@/features/windows/AppWindow";
 import { useRecentStore } from "@/stores/recent";
@@ -57,6 +58,7 @@ export function Workspace({ user }: { user: Actor }) {
 
   useRealtime(user.id, sync.onRemoteChange);
   useTaskToasts();
+  useUploadToasts();
   useShortcuts({ enabled: !paletteOpen, onOpenPalette: openPalette });
 
   // Reserved /_kago/* URLs open the matching app window, then hand the URL back to the desktop.

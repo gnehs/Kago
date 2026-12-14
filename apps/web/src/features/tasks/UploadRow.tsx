@@ -1,34 +1,97 @@
-import { Laptop } from "lucide-react";
+import { Ban, Check, Laptop, Upload as UploadGlyph } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { formatDuration, formatSize, formatWholeSize } from "@/lib/format";
 import type { Upload } from "@/stores/uploads";
-import { ProgressCard } from "./TaskRow";
+import { AttentionCard, LineCard, ProgressCard, StopButton, WorkTitle } from "./TaskRow";
 import { t } from "@/lib/i18n";
 
-/** An upload from this tab, laid out as a running task is: it has no server task to follow until the files have all gone. Only this page carries it, so the card says to keep it open. */
+/** An upload as a sentence, worded as a task is: what goes, and where to. */
+export function uploadSentence(upload: Upload) {
+  const first = upload.items[0];
+  const more = upload.items.length - 1;
+  return { verb: t("Upload"), subject: first ? (more > 0 ? t("{name} and {count} more", { name: first.name, count: more }) : first.name) : null, destination: upload.destination.name || null };
+}
+
+/** How long the rest of an upload will take, once that can be told. */
+export const uploadLeft = (upload: Upload) => (upload.phase === "uploading" && upload.speed > 0 ? t("{duration} left", { duration: formatDuration((upload.total - upload.loaded) / upload.speed) }) : null);
+
+/** Where a running upload is: the file going across, or what it waits on. */
+export function uploadNow(upload: Upload) {
+  if (upload.phase === "reading") return t("Reading… {count} item found | Reading… {count} items found", { count: upload.found });
+  if (upload.phase === "processing") return t("Processing…");
+  return upload.current ?? "";
+}
+
+/** An upload from this tab, in the shape a task in the same state has. */
 export function UploadRow({ upload }: { upload: Upload }) {
-  const sent = upload.total > 0 && upload.loaded >= upload.total;
-  const remaining = !sent && upload.speed > 0 ? t("{duration} left", { duration: formatDuration((upload.total - upload.loaded) / upload.speed) }) : null;
+  const title = <WorkTitle {...uploadSentence(upload)} />;
+  const stop = { label: t("Stop upload"), onClick: upload.cancel };
+
+  if (upload.phase === "reading" || upload.phase === "uploading" || upload.phase === "processing") {
+    const reading = upload.phase === "reading";
+    const count = upload.files > 1 ? t("{done}/{total} items", { done: upload.done, total: upload.files }) : null;
+    return (
+      <ProgressCard
+        title={title}
+        value={reading ? undefined : upload.loaded}
+        max={Math.max(upload.total, 1)}
+        left={uploadNow(upload)}
+        right={[count, uploadLeft(upload)].filter(Boolean).join(" · ") || null}
+        cancel={stop}
+        detail={
+          reading ? null : (
+            <>
+              <div>{`${formatWholeSize(upload.loaded)} / ${formatWholeSize(upload.total)}`}</div>
+              {upload.speed > 0 && upload.phase === "uploading" ? <div>{formatSize(upload.speed)}/s</div> : null}
+            </>
+          )
+        }
+      />
+    );
+  }
+
+  if (upload.phase === "failed") {
+    return (
+      <AttentionCard
+        title={title}
+        label={t("Failed")}
+        reason={upload.error}
+        action={
+          upload.retry ? (
+            <Button className="h-6 px-2 text-xs" onClick={upload.retry.run}>
+              {t("Retry the remaining {count} item | Retry the remaining {count} items", { count: upload.retry.remaining })}
+            </Button>
+          ) : null
+        }
+      />
+    );
+  }
+
+  if (upload.phase === "queued") {
+    return (
+      <LineCard>
+        <UploadGlyph className="size-3.5 shrink-0 text-faint" aria-hidden />
+        {title}
+        <span className="shrink-0 text-xs text-muted">{t("Queued")}</span>
+        <StopButton {...stop} />
+      </LineCard>
+    );
+  }
 
   return (
-    <ProgressCard
-      title={<strong className="min-w-0 flex-1 truncate font-medium">{t("Uploading {name}", { name: upload.label })}</strong>}
-      value={upload.loaded}
-      max={Math.max(upload.total, 1)}
-      left={
-        <span className="flex items-start gap-1.5 whitespace-normal">
-          <Laptop className="mt-px size-3.5 shrink-0" />
-          {t("This computer is uploading it. Keep this page open until it finishes.")}
-        </span>
-      }
-      right={sent ? t("Processing…") : remaining}
-      cancel={{ label: t("Cancel upload"), onClick: upload.cancel }}
-      detail={
-        <>
-          <div>{`${formatWholeSize(upload.loaded)} / ${formatWholeSize(upload.total)}`}</div>
-          {upload.files > 1 ? <div>{t("{done} of {count} file | {done} of {count} files", { done: upload.done, count: upload.files })}</div> : null}
-          {upload.speed > 0 && !sent ? <div>{formatSize(upload.speed)}/s</div> : null}
-        </>
-      }
-    />
+    <LineCard>
+      {upload.phase === "done" ? <Check className="size-4 shrink-0 text-success" aria-label={t("Done")} /> : <Ban className="size-4 shrink-0 text-muted" aria-label={t("Cancelled")} />}
+      {title}
+    </LineCard>
+  );
+}
+
+/** Said once over the uploads, not on each of them: only this page carries them. */
+export function UploadsNote() {
+  return (
+    <p className="m-0 flex items-start gap-1.5 px-1 text-xs text-muted">
+      <Laptop className="mt-px size-3.5 shrink-0" />
+      {t("This computer is uploading. Keep this page open until it finishes.")}
+    </p>
   );
 }

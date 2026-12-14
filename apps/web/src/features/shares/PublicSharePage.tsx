@@ -155,7 +155,7 @@ export function PublicSharePage({ token }: { token: string }) {
                   }}
                   onDrop={drop}
                 >
-                  {busy ? <UploadProgress loaded={progress?.loaded ?? 0} total={progress?.total ?? 0} label={progress?.label ?? ""} onCancel={() => progress?.cancel()} /> : (
+                  {busy ? <UploadProgress loaded={progress?.loaded ?? 0} total={progress?.total ?? 0} label={progress?.items[0]?.name ?? ""} onCancel={() => progress?.cancel()} /> : (
                     <>
                       <label className={primaryLink}>
                         <Upload /> {failed.length ? t("Choose other files") : uploaded.length ? t("Choose more files") : t("Choose files to upload")}

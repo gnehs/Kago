@@ -1,17 +1,38 @@
 import { CircleAlert, Minus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatPercent } from "@/lib/format";
-import { useToastStore } from "@/stores/toast";
+import { useToastStore, type Toast } from "@/stores/toast";
 import { t } from "@/lib/i18n";
 
 /** The shape of a notification that counts: a card with a bar in it, where one that only says something is a pill. */
 const card = "flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-1.5 py-2 pr-1.5 pl-3";
 
-export function KagoToaster() {
+/** How far along a piece of work is, from 0 to 1; nothing while that cannot be told. */
+const fraction = (toast: Toast) => (toast.progress && !toast.progress.unknown ? toast.progress.value / Math.max(toast.progress.max, 1) : null);
+
+/**
+ * Notifications at the foot of the screen. Two or more pieces of work under way are one card that counts them all,
+ * rather than a card each piled over the windows; pressing it opens where they are listed (`onOpenWork`).
+ */
+export function KagoToaster({ onOpenWork }: { onOpenWork?: () => void }) {
   const { toasts, dismiss, hold, release } = useToastStore();
+  const work = toasts.filter((toast) => toast.work && !toast.leaving);
+  const together = work.length > 1;
+  const shown = together ? toasts.filter((toast) => !work.includes(toast) || toast === work[0]) : toasts;
   return (
     <div className="pointer-events-none fixed bottom-5 left-1/2 z-[1000] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2" role="status" aria-live="polite">
-      {toasts.map((toast) => (
+      {shown.map((toast) =>
+        together && toast === work[0] ? (
+          <div key="work" className={cn("kago-toast pointer-events-auto kago-glass rounded-lg", card)} aria-live="off">
+            <Count
+              title={onOpenWork ? <button className="-mx-1 truncate rounded-sm px-1 text-left outline-none kago-flat focus-ring" onClick={onOpenWork}>{t("{count} jobs in progress", { count: work.length })}</button> : t("{count} jobs in progress", { count: work.length })}
+              value={work.reduce((sum, entry) => sum + (fraction(entry) ?? 0), 0) / work.length}
+              max={1}
+              details={t("Total progress")}
+              close={<Close icon={Minus} label={t("Hide notification")} onClick={() => work.forEach((entry) => dismiss(entry.id))} />}
+            />
+          </div>
+        ) : (
         // One element whichever shape it has, so a count that turns into its outcome changes where it is and does not arrive again.
         <div
           key={toast.id}
@@ -46,7 +67,8 @@ export function KagoToaster() {
             </>
           )}
         </div>
-      ))}
+        )
+      )}
     </div>
   );
 }
@@ -64,7 +86,7 @@ function Close({ icon: Icon = X, label, onClick }: { icon?: typeof X; label: str
  * What a card that counts holds: what is being done, a bar, and under it the figures, ending in how far along it is where the bar ends.
  * How fast it goes sits across from its name, where there is room for it whatever the figures run to.
  */
-function Count({ title, speed, value, max, details, close }: { title: string; speed?: string; value: number | null; max: number; details: string; close: React.ReactNode }) {
+function Count({ title, speed, value, max, details, close }: { title: React.ReactNode; speed?: string; value: number | null; max: number; details: string; close: React.ReactNode }) {
   return (
     <>
       <div className="flex items-center gap-2">
