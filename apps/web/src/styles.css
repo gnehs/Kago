@@ -963,7 +963,7 @@
   .kago-lyric-word {
     --sung: clamp(0, (var(--now, 0) - var(--from)) / (var(--to) - var(--from)), 1);
     color: transparent;
-    background: linear-gradient(90deg, #ffffff calc(var(--sung) * 100%), rgb(255 255 255 / 0.4) calc(var(--sung) * 100%));
+    background: linear-gradient(90deg, var(--kago-text) calc(var(--sung) * 100%), color-mix(in srgb, var(--kago-text) 40%, var(--kago-surface)) calc(var(--sung) * 100%));
     background-clip: text;
     -webkit-background-clip: text;
     /* A word broken over two lines fills each piece of itself, not one box stretched over both. */

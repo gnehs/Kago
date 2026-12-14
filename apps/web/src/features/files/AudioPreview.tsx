@@ -490,21 +490,21 @@ export function AudioPreviewWindow({ window }: { window: PreviewWindow }) {
         <PreviewFailure className="min-h-0 flex-1" icon={<FileWarning />} title={t("Couldn’t open this cue sheet")} description={t("The audio it points to is not in this folder, or is in a format the browser can’t play.")} onDownload={download} />
       ) : (
         <div className="@container flex min-h-0 flex-1" onKeyDown={onKeyDown}>
-          <div ref={stage} tabIndex={-1} className="@container relative min-w-0 flex-1 overflow-hidden bg-black text-white outline-none">
+          <div ref={stage} tabIndex={-1} className="@container relative min-w-0 flex-1 overflow-hidden bg-surface text-ink outline-none">
             <canvas ref={canvasRef} aria-hidden className={cn("absolute inset-0 size-full transition-opacity duration-150", lyricsShown && "opacity-35")} />
 
             {cover && visual === "off" && !lyricsShown ? (
               // With nothing drawn and nothing sung, the screen is the album's.
               <div className="pointer-events-none absolute inset-x-6 top-16 flex items-center justify-center" style={{ bottom: CONTROLS_HEIGHT + 16 }}>
-                <img src={cover} alt="" draggable={false} className="max-h-full max-w-full rounded-lg object-contain ring-1 ring-white/15" onError={() => coverFailed(coverKey)} />
+                <img src={cover} alt="" draggable={false} className="max-h-full max-w-full rounded-lg object-contain ring-1 ring-ink/15" onError={() => coverFailed(coverKey)} />
               </div>
             ) : null}
 
             <header className="pointer-events-none absolute inset-x-4 top-3 flex items-center gap-3">
-              {cover ? <img src={cover} alt="" draggable={false} className="size-10 shrink-0 rounded-md object-cover ring-1 ring-white/15" onError={() => coverFailed(coverKey)} /> : null}
+              {cover ? <img src={cover} alt="" draggable={false} className="size-10 shrink-0 rounded-md object-cover ring-1 ring-ink/15" onError={() => coverFailed(coverKey)} /> : null}
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold">{track?.title}</div>
-                <div className="truncate text-xs text-white/60">{status ?? credit}</div>
+                <div className="truncate text-xs text-muted">{status ?? credit}</div>
               </div>
             </header>
 
@@ -699,7 +699,7 @@ function Lyrics({
             key={index}
             className={cn(
               "m-0 min-h-6 cursor-pointer px-6 py-1.5 text-center text-base leading-snug font-semibold whitespace-pre-line transition-colors duration-150 @lg:text-xl",
-              index !== active ? "text-white/35 hover:text-white/70" : line.words ? "text-white/40" : "text-white"
+              index !== active ? "text-[color-mix(in_srgb,var(--kago-text)_35%,var(--kago-surface))] hover:text-[color-mix(in_srgb,var(--kago-text)_70%,var(--kago-surface))]" : line.words ? "text-[color-mix(in_srgb,var(--kago-text)_40%,var(--kago-surface))]" : "text-ink"
             )}
             onClick={() => onSeek(line.time)}
           >

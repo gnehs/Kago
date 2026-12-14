@@ -22,18 +22,22 @@ type Frame = {
   /** Seconds since the frame before. */
   elapsed: number;
   accent: Rgb;
+  /** The colour of the screen, and the colour that stands out on it: pictures fade into the one and are lit with the other, whatever the theme. */
+  ground: Rgb;
+  ink: Rgb;
 };
 
 type Draw = (frame: Frame) => void;
 
 const mix = (from: Rgb, to: Rgb, amount: number): Rgb => [0, 1, 2].map((index) => Math.round(from[index]! + (to[index]! - from[index]!) * amount)) as Rgb;
 const css = ([red, green, blue]: Rgb, alpha = 1) => `rgb(${red} ${green} ${blue} / ${alpha})`;
-const WHITE: Rgb = [255, 255, 255];
 const FALLBACK_ACCENT: Rgb = [91, 141, 250];
+const FALLBACK_GROUND: Rgb = [0, 0, 0];
+const FALLBACK_INK: Rgb = [255, 255, 255];
 
-function parseHex(value: string): Rgb {
+function parseHex(value: string, fallback: Rgb): Rgb {
   const hex = /^#([0-9a-f]{6})$/i.exec(value.trim())?.[1];
-  return hex ? [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb : FALLBACK_ACCENT;
+  return hex ? [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb : fallback;
 }
 
 /** How loud the lowest notes are, 0–1: what a picture can be made to beat with. */
@@ -50,7 +54,7 @@ function bass(spectrum: Uint8Array) {
 function bars(): Draw {
   let levels: number[] = [];
   let peaks: number[] = [];
-  return ({ context, width, height, floor, scale, spectrum, elapsed, accent }) => {
+  return ({ context, width, height, floor, scale, spectrum, elapsed, accent, ink }) => {
     context.clearRect(0, 0, width, height);
     const pitch = 9 * scale;
     const bar = 6 * scale;
@@ -66,7 +70,7 @@ function bars(): Draw {
     const first = 2;
     const last = spectrum.length * 0.72;
     const tone = context.createLinearGradient(0, base - room, 0, base);
-    tone.addColorStop(0, css(mix(accent, WHITE, 0.55)));
+    tone.addColorStop(0, css(mix(accent, ink, 0.55)));
     tone.addColorStop(1, css(accent));
     const mirror = context.createLinearGradient(0, base, 0, base + room * 0.3);
     mirror.addColorStop(0, css(accent, 0.28));
@@ -88,7 +92,7 @@ function bars(): Draw {
       context.fillStyle = mirror;
       context.fillRect(x, base + scale, bar, tall * 0.3);
       if (peaks[index]! > 0.01) {
-        context.fillStyle = css(WHITE, 0.75);
+        context.fillStyle = css(ink, 0.75);
         context.fillRect(x, base - peaks[index]! * room - 3 * scale, bar, 1.5 * scale);
       }
     }
@@ -97,8 +101,8 @@ function bars(): Draw {
 
 /** An oscilloscope: the waveform as one glowing line, each trace fading the way a phosphor screen lets go of it. */
 function scope(): Draw {
-  return ({ context, width, height, floor, scale, wave, accent }) => {
-    context.fillStyle = "rgb(0 0 0 / 0.3)";
+  return ({ context, width, height, floor, scale, wave, accent, ground, ink }) => {
+    context.fillStyle = css(ground, 0.3);
     context.fillRect(0, 0, width, height);
     const middle = (height - floor) / 2 + 16 * scale;
     const reach = (height - floor) * 0.36;
@@ -120,7 +124,7 @@ function scope(): Draw {
     }
     context.lineJoin = "round";
     context.lineWidth = 2 * scale;
-    context.strokeStyle = css(mix(accent, WHITE, 0.45));
+    context.strokeStyle = css(mix(accent, ink, 0.45));
     context.shadowColor = css(accent);
     context.shadowBlur = 14 * scale;
     context.stroke();
@@ -134,7 +138,7 @@ function scope(): Draw {
  */
 function ambience(): Draw {
   let turn = 0;
-  return ({ context, width, height, floor, scale, spectrum, wave, elapsed, accent }) => {
+  return ({ context, width, height, floor, scale, spectrum, wave, elapsed, accent, ground, ink }) => {
     const low = bass(spectrum);
     const centerX = width / 2;
     const centerY = (height - floor) / 2 + 16 * scale;
@@ -147,7 +151,7 @@ function ambience(): Draw {
     context.globalAlpha = 0.94;
     context.drawImage(context.canvas, 0, 0);
     context.restore();
-    context.fillStyle = `rgb(0 0 0 / ${Math.min(1, elapsed * 3.5)})`;
+    context.fillStyle = css(ground, Math.min(1, elapsed * 3.5));
     context.fillRect(0, 0, width, height);
 
     turn += elapsed * 0.4;
@@ -167,7 +171,7 @@ function ambience(): Draw {
     context.closePath();
     context.lineJoin = "round";
     context.lineWidth = 2 * scale;
-    context.strokeStyle = css(mix(accent, WHITE, 0.1 + low * 0.4));
+    context.strokeStyle = css(mix(accent, ink, 0.1 + low * 0.4));
     context.stroke();
   };
 }
@@ -192,6 +196,8 @@ export function useAudioVisual(canvasRef: RefObject<HTMLCanvasElement | null>, a
     let spectrum = new Uint8Array(0);
     let wave = new Uint8Array(0);
     let accent = FALLBACK_ACCENT;
+    let ground = FALLBACK_GROUND;
+    let ink = FALLBACK_INK;
     let request = 0;
     let last = performance.now();
     let frames = 0;
@@ -205,8 +211,13 @@ export function useAudioVisual(canvasRef: RefObject<HTMLCanvasElement | null>, a
         canvas.width = width;
         canvas.height = height;
       }
-      // The accent differs between the themes, and the theme can change while a song plays.
-      if (frames % 120 === 0) accent = parseHex(getComputedStyle(canvas).getPropertyValue("--kago-accent"));
+      // The colours differ between the themes, and the theme can change while a song plays.
+      if (frames % 120 === 0) {
+        const style = getComputedStyle(canvas);
+        accent = parseHex(style.getPropertyValue("--kago-accent"), FALLBACK_ACCENT);
+        ground = parseHex(style.getPropertyValue("--kago-surface"), FALLBACK_GROUND);
+        ink = parseHex(style.getPropertyValue("--kago-text"), FALLBACK_INK);
+      }
       frames += 1;
       const node = analyser();
       if (node && spectrum.length !== node.frequencyBinCount) {
@@ -215,7 +226,7 @@ export function useAudioVisual(canvasRef: RefObject<HTMLCanvasElement | null>, a
       }
       node?.getByteFrequencyData(spectrum);
       node?.getByteTimeDomainData(wave);
-      if (width > 0 && height > 0) draw({ context, width, height, floor: floor * scale, scale, spectrum, wave, elapsed: Math.min(0.1, (now - last) / 1000), accent });
+      if (width > 0 && height > 0) draw({ context, width, height, floor: floor * scale, scale, spectrum, wave, elapsed: Math.min(0.1, (now - last) / 1000), accent, ground, ink });
       last = now;
       if (now < until) request = requestAnimationFrame(tick);
     };
