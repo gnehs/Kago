@@ -29,7 +29,8 @@ export function FileStatusBar({ selectedItems, allItems, readonly, actions, erro
   const summary = useMemo(() => {
     const files = allItems.filter((item) => item.kind === "file");
     const folders = allItems.length - files.length;
-    if (allItems.length === 0) return t("{count} item | {count} items", { count: 0 });
+    // Said the way the rest is, in folders and files: an empty folder is not "0 items" beside "2 files".
+    if (allItems.length === 0) return t("Empty folder");
     const counts = [folders > 0 ? t("{count} folder | {count} folders", { count: folders }) : null, files.length > 0 ? t("{count} file | {count} files", { count: files.length }) : null].filter(Boolean).join(t(", "));
     return files.length > 0 ? `${counts} · ${formatSize(files.reduce((total, item) => total + item.size, 0))}` : counts;
   }, [allItems]);

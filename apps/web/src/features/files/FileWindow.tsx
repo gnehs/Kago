@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Folder, Plus } from "lucide-react";
+import { Folder, Plus, Search } from "lucide-react";
 import { useFileList } from "@/api/hooks";
 import { KagoBadge } from "@/components/kago/badge";
 import { KagoEmptyState, KagoLoading } from "@/components/kago/empty-state";
@@ -164,7 +164,7 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
               {fileList.data && listed.length === 0 && !(searching && search.pending && !searched.isError) ? (
                 <KagoEmptyState
                   className="h-full"
-                  icon={<Folder />}
+                  icon={searching && !searched.isError ? <Search /> : <Folder />}
                   title={searching ? (searched.isError ? t("Couldn’t load") : t("No matching items")) : t("This folder is empty")}
                   description={searching ? (searched.isError ? searched.error.message : t("Nothing in this folder or its subfolders has “{query}” in its name.", { query: search.typed })) : readonly ? t("This location is read-only.") : t("Drag files in, or upload from the toolbar.")}
                 />
