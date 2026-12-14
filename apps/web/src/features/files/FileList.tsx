@@ -390,13 +390,29 @@ export function FileColumns(props: FileColumnsProps) {
   const strip = useRef<HTMLDivElement>(null);
   const deepest = columns.at(-1)!.folder;
 
+  // As many whole columns as come closest to 224px each fill the strip, so scrolled to either end no column is cut.
+  // Measured before the scroll below, which needs the final widths to land on the last column.
+  useLayoutEffect(() => {
+    const element = strip.current!;
+    const fit = () => {
+      const count = String(Math.max(1, Math.round(element.clientWidth / 224)));
+      if (element.style.getPropertyValue("--columns") === count) return;
+      element.style.setProperty("--columns", count);
+      element.scrollLeft = element.scrollWidth;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
   // The column just opened is the one being looked at, so it is brought into view.
   useLayoutEffect(() => {
     if (strip.current) strip.current.scrollLeft = strip.current.scrollWidth;
   }, [deepest]);
 
   return (
-    <div ref={strip} className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden select-none">
+    <div ref={strip} className="flex min-w-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden select-none">
       {columns.map((column, index) => (
         <Column key={column.folder} {...props} column={column} index={index} opened={columns[index + 1]?.folder} selectedPaths={selectedPaths} cutPaths={cutPaths} dropTarget={dropTarget} setDropTarget={setDropTarget} />
       ))}
@@ -427,7 +443,7 @@ function Column({ column, index, opened, revealers, onSelect, onTap, onHold, onS
       ref={setScroller}
       {...listboxProps(list, folderTitle(window.rootSlug, column.folder), items, range, window.selectedItems.at(-1))}
       data-folder={column.folder}
-      className={cn("relative w-56 shrink-0 overflow-x-hidden overflow-y-auto border-r border-line outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60", dropTarget === column.folder && "bg-hover")}
+      className={cn("relative w-[calc(100%/var(--columns))] shrink-0 snap-start overflow-x-hidden overflow-y-auto border-r border-line outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60", dropTarget === column.folder && "bg-hover")}
       onClick={(event) => onBlank(event) && onSelectColumn(index)}
       onDragOver={(event) => {
         // A folder row under the pointer takes the drop itself; anywhere else it goes to the folder this column shows.
