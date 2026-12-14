@@ -63,6 +63,8 @@ type WorkspaceStore = Omit<WorkspaceState, "activeWindowId" | "windows"> & {
   /** Pulls windows back inside the canvas after it shrinks. */
   refitWindows: () => void;
   openRoot: (root: Root) => void;
+  /** Brings back the file window that was in front last, put away or not. False when there is none. */
+  showFiles: () => boolean;
   openWindow: (folder: Folder) => void;
   /** Opens a folder in a tab of its own, beside the ones the window already has, and shows it. */
   openTab: (id: string, folder: Folder) => void;
@@ -379,6 +381,13 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
         return;
       }
       get().openWindow({ rootSlug: root.slug, logicalPath: "/" });
+    },
+    showFiles: () => {
+      const front = [...get().windows].sort((a, b) => b.zIndex - a.zIndex)[0];
+      if (!front) return false;
+      get().updateWindow(front.id, { minimized: false });
+      get().focusWindow(front.id);
+      return true;
     },
     openWindow: (folder) => {
       if (get().windows.length >= MAX_WINDOWS) {

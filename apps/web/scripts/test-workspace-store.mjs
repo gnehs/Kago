@@ -381,3 +381,23 @@ test('a change that changes nothing leaves the saved windows as they were, so no
   store().closeTab('win_b', 'tab_b1');
   assert.equal(saved().windows, before);
 });
+
+test('showFiles brings back the file window that was in front, and reports when there is none', () => {
+  assert.equal(store().showFiles(), false, 'nothing is open');
+  store().openWindow({ rootSlug: 'home', logicalPath: '/a', title: 'a' });
+  const a = lastWindowId();
+  store().openWindow({ rootSlug: 'home', logicalPath: '/b', title: 'b' });
+  const b = lastWindowId();
+  store().focusWindow(a);
+  store().openApp('trash');
+  assert.equal(focusedIds().length, 0, 'the focus is on an app window');
+  assert.equal(store().showFiles(), true);
+  assert.deepEqual(focusedIds(), [a], 'the file window that was in front last, not the newest one');
+  assert.equal(saved().windows.length, 2);
+
+  minimizeWindows([a, b]);
+  assert.deepEqual(focusedIds(), []);
+  assert.equal(store().showFiles(), true);
+  assert.equal(savedWindow(a).minimized, false, 'a window that was put away comes back');
+  assert.deepEqual(focusedIds(), [a]);
+});
