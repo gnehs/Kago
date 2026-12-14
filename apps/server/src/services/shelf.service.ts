@@ -74,6 +74,11 @@ export class ShelfService {
     this.requireOwnedShelf(actor, shelfId);
     const safe = await this.paths.resolveExisting(rootSlug, logicalPath);
     this.permissions.require(actor, "view", safe.root, safe.logicalPath);
+    // A file is on the shelf once: adding what is already there leaves it as it is.
+    const held = this.db
+      .prepare("SELECT * FROM shelf_items WHERE shelf_id = ? AND root_id = ? AND path = ?")
+      .get(shelfId, safe.root.id, safe.logicalPath);
+    if (held) return held;
     const stat = await this.storage.stat(safe);
     const item = {
       id: id("shelfitem"),
