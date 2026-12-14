@@ -485,7 +485,6 @@ export const zhCN: Dictionary = {
   "Uploaded {count} file to “{folder}” | Uploaded {count} files to “{folder}”": "已上传 {count} 个文件到“{folder}”",
   "Created {count} folder in “{folder}” | Created {count} folders in “{folder}”": "已在“{folder}”中创建 {count} 个文件夹",
   "Upload failed": "上传失败",
-  "{count} jobs in progress": "{count} 项工作进行中",
   "Total progress": "总进度",
   "Reading…": "读取中…",
   "Stop": "停止",

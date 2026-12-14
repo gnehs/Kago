@@ -17,7 +17,7 @@ function show(upload: Upload) {
   const line = workLine(verb, subject, destination);
   const key = keyOf(upload.id);
   if (upload.phase === "queued") {
-    toast(`${line} · ${t("Queued")}`, "info", { key, ongoing: true, work: true });
+    toast(`${line} · ${t("Queued")}`, "info", { key, ongoing: true, work: "waiting" });
     return;
   }
   const reading = upload.phase === "reading";
@@ -25,7 +25,7 @@ function show(upload: Upload) {
   toast(line, "info", {
     key,
     ongoing: true,
-    work: true,
+    work: "running",
     progress: {
       value: upload.loaded,
       max: Math.max(upload.total, 1),

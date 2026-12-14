@@ -12,8 +12,8 @@ export type Toast = {
   ongoing?: boolean;
   /** How far along that work is, with the figures in words, and how fast it is going if that is known. */
   progress?: { value: number; max: number; detail: string; speed?: string; /** How far along it is cannot be told yet: the bar runs to and fro. */ unknown?: boolean };
-  /** It counts along with a piece of work under way: a task or an upload. Two or more of them are shown as one card. */
-  work?: boolean;
+  /** It counts along with a piece of work, a task or an upload, that is going or waiting its turn. Two or more of them are shown as one card. */
+  work?: "running" | "waiting";
   /** What can be done about it from the notification itself; it stays up longer for it, and is dismissed once it is taken. */
   action?: { label: string; run: () => void };
 };

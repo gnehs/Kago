@@ -485,7 +485,6 @@ export const ja: Dictionary = {
   "Uploaded {count} file to “{folder}” | Uploaded {count} files to “{folder}”": "{count} 個のファイルを「{folder}」にアップロードしました",
   "Created {count} folder in “{folder}” | Created {count} folders in “{folder}”": "「{folder}」に {count} 個のフォルダを作成しました",
   "Upload failed": "アップロードに失敗しました",
-  "{count} jobs in progress": "{count} 件の作業が進行中",
   "Total progress": "全体の進捗",
   "Reading…": "読み込み中…",
   "Stop": "停止",

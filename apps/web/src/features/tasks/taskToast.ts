@@ -28,12 +28,12 @@ function show(task: FileTask) {
   const label = taskLine(task);
   const figures = taskProgressLabel(task);
   // There is nothing to count until the task is under way: until then it says only where it stands.
-  if (task.status === "queued" || task.status === "paused") toast(`${label} · ${taskStatus(task).label}`, "info", { key: keyOf(task.id), ongoing: true, work: true });
+  if (task.status === "queued" || task.status === "paused") toast(`${label} · ${taskStatus(task).label}`, "info", { key: keyOf(task.id), ongoing: true, work: "waiting" });
   else {
     toast(label, "info", {
       key: keyOf(task.id),
       ongoing: true,
-      work: true,
+      work: "running",
       progress: { value: taskProgressValue(task), max: taskProgressMax(task), detail: task.status === "running" ? figures : `${taskStatus(task).label} · ${figures}`, speed: taskSpeedLabel(task), unknown: isCountingTask(task) }
     });
   }

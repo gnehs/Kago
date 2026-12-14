@@ -485,7 +485,6 @@ export const zhTW: Dictionary = {
   "Uploaded {count} file to “{folder}” | Uploaded {count} files to “{folder}”": "已上傳 {count} 個檔案到「{folder}」",
   "Created {count} folder in “{folder}” | Created {count} folders in “{folder}”": "已建立 {count} 個資料夾到「{folder}」",
   "Upload failed": "上傳失敗",
-  "{count} jobs in progress": "{count} 件工作進行中",
   "Total progress": "總進度",
   "Reading…": "讀取中…",
   "Stop": "停止",

@@ -19,13 +19,17 @@ export function KagoToaster({ onOpenWork }: { onOpenWork?: () => void }) {
   const work = toasts.filter((toast) => toast.work && !toast.leaving);
   const together = work.length > 1;
   const shown = together ? toasts.filter((toast) => !work.includes(toast) || toast === work[0]) : toasts;
+  // Said the way the task button says it, so the two never count the same work differently.
+  const running = work.filter((toast) => toast.work === "running").length;
+  const waiting = work.length - running;
+  const count = [running > 0 ? t("{count} in progress", { count: running }) : null, waiting > 0 ? t("{count} waiting", { count: waiting }) : null].filter(Boolean).join(" · ");
   return (
     <div className="pointer-events-none fixed bottom-5 left-1/2 z-[1000] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 flex-col items-center gap-2" role="status" aria-live="polite">
       {shown.map((toast) =>
         together && toast === work[0] ? (
           <div key="work" className={cn("kago-toast pointer-events-auto kago-glass rounded-lg", card)} aria-live="off">
             <Count
-              title={onOpenWork ? <button className="-mx-1 truncate rounded-sm px-1 text-left outline-none kago-flat focus-ring" onClick={onOpenWork}>{t("{count} jobs in progress", { count: work.length })}</button> : t("{count} jobs in progress", { count: work.length })}
+              title={onOpenWork ? <button className="-mx-1 truncate rounded-sm px-1 text-left outline-none kago-flat focus-ring" onClick={onOpenWork}>{count}</button> : count}
               value={work.reduce((sum, entry) => sum + (fraction(entry) ?? 0), 0) / work.length}
               max={1}
               details={t("Total progress")}
