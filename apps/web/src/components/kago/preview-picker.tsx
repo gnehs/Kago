@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { CHOSEN } from "@/components/kago/choice";
 
 /**
  * One of a few, each shown as a small picture of what choosing it looks like, with its name underneath.
- * The chosen picture is ringed and carries a check.
+ * The chosen picture is ringed and carries a check, as a chosen card of `KagoChoice` is.
  */
 export function KagoPreviewPicker<T extends string>({
   label,
@@ -33,12 +34,12 @@ export function KagoPreviewPicker<T extends string>({
             <span
               className={cn(
                 "relative block w-full rounded-lg p-0.75 ring-2 transition-shadow",
-                chosen ? "ring-ink" : "ring-transparent group-hover:ring-line-strong group-focus-visible:ring-accent"
+                chosen ? CHOSEN : "ring-transparent group-hover:ring-line-strong group-focus-visible:ring-accent"
               )}
             >
               <span className="relative block aspect-[16/10] overflow-hidden rounded-md ring-1 ring-line">{item.preview}</span>
               {chosen ? (
-                <span className="absolute bottom-2 left-2 flex size-5 items-center justify-center rounded-full bg-ink text-surface ring-2 ring-surface">
+                <span className="absolute bottom-2 left-2 flex size-5 items-center justify-center rounded-full bg-accent text-accent-fg ring-2 ring-surface">
                   <Check className="size-3" strokeWidth={3} />
                 </span>
               ) : null}

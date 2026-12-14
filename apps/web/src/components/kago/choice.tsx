@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
+/** How a chosen card of a set of choices looks, here and in `KagoPreviewPicker`: a ring in the accent colour over a soft wash of it. */
+export const CHOSEN = "bg-accent-soft ring-2 ring-accent";
+
 /**
  * One of a few, where each is worth a picture and a word about it: cards side by side, the icon above the name as it
- * is on the desktop, and the chosen one in the material of a selection. Every choice is in sight at once, which a
+ * is on the desktop, and the chosen one ringed in the accent colour. Every choice is in sight at once, which a
  * menu's are not. A choice that needs no explaining is a row of joined buttons instead (`KagoSegmented`).
  */
 export function KagoChoice<T extends string>({
@@ -32,13 +35,13 @@ export function KagoChoice<T extends string>({
             aria-checked={chosen}
             className={cn(
               "flex min-w-0 flex-col items-center gap-0.5 rounded-lg px-2 pt-3 pb-2.5 text-center outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent/60 [&>.lucide]:mb-1 [&>.lucide]:size-5",
-              chosen ? "kago-selection kago-selection-raised" : "kago-raised text-ink [&>.lucide]:text-muted"
+              chosen ? `${CHOSEN} text-ink [&>.lucide]:text-accent` : "kago-raised text-ink [&>.lucide]:text-muted"
             )}
             onClick={() => onChange(item.value)}
           >
             {item.icon}
             <span className="max-w-full font-medium text-balance">{item.label}</span>
-            {item.description ? <span className={cn("max-w-full text-xs text-balance", chosen ? "text-white/80" : "text-muted")}>{item.description}</span> : null}
+            {item.description ? <span className="max-w-full text-xs text-balance text-muted">{item.description}</span> : null}
           </button>
         );
       })}
