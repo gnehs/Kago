@@ -154,7 +154,7 @@ function Palette({ roots, isAdmin, onClose }: { roots: Root[]; isAdmin: boolean;
 
   return (
     <>
-      <label className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-3.5">
+      <label className="flex h-12 shrink-0 items-center gap-2.5 px-3.5">
         <Search className="size-4.5 text-muted" />
         <input
           autoFocus
@@ -213,7 +213,7 @@ function Palette({ roots, isAdmin, onClose }: { roots: Root[]; isAdmin: boolean;
         ))}
       </ul>
       {/* The keys are of no use on a screen that is touched. */}
-      <footer className="hidden h-8 shrink-0 items-center gap-3 border-t border-line px-3 text-xs text-muted pointer-fine:flex">
+      <footer className="hidden h-9 shrink-0 items-center gap-3 px-3.5 text-xs text-muted pointer-fine:flex">
         <span className="flex items-center gap-1.5"><KagoKbd>↑</KagoKbd><KagoKbd>↓</KagoKbd>{t("to move")}</span>
         <span className="flex items-center gap-1.5"><KagoKbd>↩</KagoKbd>{t("to open")}</span>
         <span className="ml-auto flex items-center gap-1.5"><KagoKbd>esc</KagoKbd>{t("to close")}</span>
