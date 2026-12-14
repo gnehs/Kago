@@ -401,3 +401,29 @@ test('showFiles brings back the file window that was in front, and reports when 
   assert.equal(savedWindow(a).minimized, false, 'a window that was put away comes back');
   assert.deepEqual(focusedIds(), [a]);
 });
+
+test('a new window opens one title bar down and to the right of the one in front, and never on top of it', () => {
+  setCanvas(1440, 860);
+  store().openWindow({ rootSlug: 'home', logicalPath: '/', title: 'Home' });
+  const first = savedWindow(lastWindowId());
+  assert.equal(first.x, (1440 - 920) / 2, 'with nothing in front it opens in the middle');
+
+  store().openPreview('home', { name: 'a.jpg', path: '/a.jpg', kind: 'file', size: 1 });
+  const preview = store().previewWindows.at(-1);
+  assert.deepEqual([preview.x - first.x, preview.y - first.y], [36, 36]);
+
+  store().openApp('settings');
+  const settings = store().appWindows.at(-1);
+  assert.deepEqual([settings.x - preview.x, settings.y - preview.y], [36, 36], 'every kind of window steps from the one in front');
+});
+
+test('a new window steps to another side of the one in front when it would run off the canvas, and opens in the middle when no side fits', () => {
+  setCanvas(1000, 700);
+  store().openWindow({ rootSlug: 'home', logicalPath: '/', title: 'Home' });
+  const first = savedWindow(lastWindowId());
+  store().updateWindow(first.id, { x: 80, y: 40, width: 900, height: 600 });
+  store().openPreview('home', { name: 'a.jpg', path: '/a.jpg', kind: 'file', size: 1 });
+  const preview = store().previewWindows.at(-1);
+  assert.ok(preview.x >= 0 && preview.y >= 0 && preview.x + preview.width <= 1000 && preview.y + preview.height <= 700, 'it is whole on the canvas');
+  assert.notDeepEqual([preview.x, preview.y], [80, 40]);
+});

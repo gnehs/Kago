@@ -140,12 +140,29 @@ export function fitAspectSize(aspect: number, width: number, maxWidth = canvas.w
   return { width: Math.round(fitted), height: Math.round(fitted / aspect) + titlebarHeight() };
 }
 
-function initialGeometry(index: number, width = 920, height = 620) {
+/**
+ * Where a new window opens. It steps down and to the right of the window in front by one title bar, the way windows
+ * have always cascaded, so that the one it came from shows its own title bar beside it and is never matched by a
+ * window that is only a little smaller than it. When that does not fit it steps to another side of it, and with
+ * nothing in front to step from, or no side that fits, it opens in the middle.
+ */
+function initialGeometry(stack: Stack, width = 920, height = 620) {
+  const open = frames(stack).length;
   // A phone shows every window full screen whatever its size, so one opened there is given the size it would have
   // on a desk, for the day it is seen on one, rather than being squeezed to fit a screen that does not use it.
-  if (isCompact()) return { width, height, x: 32 + (index % 6) * 28, y: 24 + (index % 6) * 28 };
+  if (isCompact()) return { width, height, x: 32 + (open % 6) * 28, y: 24 + (open % 6) * 28 };
   const size = clampWindowSize(Math.min(width, canvas.width - 64), Math.min(height, canvas.height - 64));
-  const offset = (index % 6) * 28;
+  const front = frontmost(stack);
+  // A maximized window keeps the place it had before it was, which is not where it is seen.
+  if (front && !front.maximized) {
+    const step = titlebarHeight();
+    for (const [right, down] of [[1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+      const x = front.x + right * step;
+      const y = front.y + down * step;
+      if (x >= 0 && y >= 0 && x + size.width <= canvas.width && y + size.height <= canvas.height) return { ...size, x, y };
+    }
+  }
+  const offset = (open % 6) * 28;
   return { ...size, ...clampWindowPosition((canvas.width - size.width) / 2 + offset, Math.max(16, (canvas.height - size.height) / 2 - 16) + offset, size.width) };
 }
 
@@ -401,7 +418,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
           id,
           tabs: [tab],
           activeTabId: tab.id,
-          ...initialGeometry(frames(state).length),
+          ...initialGeometry(state),
           zIndex: topZ(state) + 1,
           minimized: false,
           maximized: false,
@@ -420,7 +437,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
           ? state.appWindows.map((window) => (window.id === id && window.app !== "external" ? { ...window, minimized: false, section: section ?? window.section } : window))
           : [
               ...state.appWindows,
-              { id, app, section: section ?? "general", title: meta.title, ...initialGeometry(frames(state).length, meta.width, meta.height), zIndex: topZ(state) + 1, minimized: false, maximized: false, createdAt: ts() }
+              { id, app, section: section ?? "general", title: meta.title, ...initialGeometry(state, meta.width, meta.height), zIndex: topZ(state) + 1, minimized: false, maximized: false, createdAt: ts() }
             ];
         return restack({ ...state, appWindows }, id);
       }),
@@ -431,7 +448,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
           ? state.appWindows.map((window) => (window.id === id && window.app === "external" ? { ...window, minimized: false, title: app.name, external: app } : window))
           : [
               ...state.appWindows,
-              { id, app: "external" as const, external: app, title: app.name, ...initialGeometry(frames(state).length, 1040, 720), zIndex: topZ(state) + 1, minimized: false, maximized: false, createdAt: ts() }
+              { id, app: "external" as const, external: app, title: app.name, ...initialGeometry(state, 1040, 720), zIndex: topZ(state) + 1, minimized: false, maximized: false, createdAt: ts() }
             ];
         return restack({ ...state, appWindows }, id);
       }),
@@ -444,7 +461,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
           ? state.previewWindows.map((window) => (window.id === id ? { ...window, minimized: false, title: item.name, preview: { rootSlug, item } } : window))
           : [
               ...state.previewWindows,
-              { id, preview: { rootSlug, item }, title: item.name, ...initialGeometry(frames(state).length, 760, 560), zIndex: topZ(state) + 1, minimized: false, maximized: false, createdAt: ts() }
+              { id, preview: { rootSlug, item }, title: item.name, ...initialGeometry(state, 760, 560), zIndex: topZ(state) + 1, minimized: false, maximized: false, createdAt: ts() }
             ];
         return restack({ ...state, previewWindows }, id);
       }),
