@@ -191,7 +191,7 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
               ) : (
                 <FileList window={win} items={items} tree={tree} locateFrom={searching ? win.logicalPath : undefined} scroller={scroller} layout={layout} onSelect={selectItem} onOpen={openItem} onContextItem={onContextItem} onTap={tapItem} onHold={holdItem} onDropInto={readonly ? undefined : (event, folder) => drop.dropInto(event, folder.path)} uploadsInto={uploads.into} />
               )}
-              <PendingUploads items={pending} grid={win.viewMode === "grid"} layout={layout} iconSize={win.iconSize} />
+              <PendingUploads items={pending} grid={win.viewMode === "grid"} tree={Boolean(tree)} layout={layout} iconSize={win.iconSize} />
               {marquee.style ? <div className="pointer-events-none absolute border border-accent bg-accent/15" style={marquee.style} /> : null}
             </div>
           </KagoContextMenu>

@@ -319,7 +319,7 @@ function FittedName({ name, file, width }: { name: string; file: boolean; width:
  * What is on its way into the folder shown, after what is there: each as a row or an icon of its own, drawn in a
  * paler ink, with how far along it is. It is not an item yet, so it cannot be selected or opened.
  */
-export function PendingUploads({ items, grid, layout, iconSize }: { items: PendingItem[]; grid: boolean; layout: FileLayout; iconSize: FolderWindow["iconSize"] }) {
+export function PendingUploads({ items, grid, tree, layout, iconSize }: { items: PendingItem[]; grid: boolean; /** The rows above leave room for the arrows of folders that open in place. */ tree: boolean; layout: FileLayout; iconSize: FolderWindow["iconSize"] }) {
   if (items.length === 0) return null;
   const state = (item: PendingItem) =>
     item.phase === "reading" ? <span className="truncate text-xs text-muted">{t("Reading…")}</span> : item.phase === "queued" ? <span className="truncate text-xs text-muted">{t("Queued")}</span> : <progress className="h-1 w-full" value={item.fraction ?? undefined} max={1} />;
@@ -348,6 +348,7 @@ export function PendingUploads({ items, grid, layout, iconSize }: { items: Pendi
     <div role="status" aria-label={t("Uploading…")} className="@container pb-2">
       {items.map((item) => (
         <div key={item.key} className="mx-1 flex h-(--kago-row-h) items-center gap-2 rounded-sm px-2">
+          {tree ? <span className="-mx-1 size-4 shrink-0" /> : null}
           <FileIcon item={{ kind: item.kind, type: "", name: item.name }} />
           <span className="min-w-0 flex-1 truncate text-muted">{item.name}</span>
           <span className="flex w-28 shrink-0 items-center justify-end @md:w-56">{state(item)}</span>
