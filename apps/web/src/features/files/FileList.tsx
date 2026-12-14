@@ -319,16 +319,22 @@ function FittedName({ name, file, width }: { name: string; file: boolean; width:
  * What is on its way into the folder shown, after what is there: each as a row or an icon of its own, drawn in a
  * paler ink, with how far along it is. It is not an item yet, so it cannot be selected or opened.
  */
-export function PendingUploads({ items, grid, tree, layout, iconSize }: { items: PendingItem[]; grid: boolean; /** The rows above leave room for the arrows of folders that open in place. */ tree: boolean; layout: FileLayout; iconSize: FolderWindow["iconSize"] }) {
+export function PendingUploads({ items, after, grid, tree, layout, iconSize }: { items: PendingItem[]; /** How many items the folder shows before them. */ after: number; grid: boolean; /** The rows above leave room for the arrows of folders that open in place. */ tree: boolean; layout: FileLayout; iconSize: FolderWindow["iconSize"] }) {
   if (items.length === 0) return null;
   const state = (item: PendingItem) =>
     item.phase === "reading" ? <span className="truncate text-xs text-muted">{t("Reading…")}</span> : item.phase === "queued" ? <span className="truncate text-xs text-muted">{t("Queued")}</span> : <progress className="h-1 w-full" value={item.fraction ?? undefined} max={1} />;
   if (grid) {
     const { icon } = GRID_SIZES[iconSize];
+    // They take up the cells after the last item rather than a row of their own: pulled up from the foot of the grid
+    // above to the row where the next item would go, and started in the column it would take.
+    const pitch = layout.cellHeight + layout.gap;
+    const above = layout.top + Math.max(0, Math.ceil(after / layout.columns) * pitch - layout.gap) + layout.bottom;
+    // An empty folder draws no grid to be pulled up from: they start where its first item would.
+    const lift = after === 0 ? -layout.top : above - (layout.top + Math.floor(after / layout.columns) * pitch);
     return (
-      <div role="status" aria-label={t("Uploading…")} className="grid content-start px-2 pb-2" style={{ gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`, gap: layout.gap, paddingTop: layout.top }}>
-        {items.map((item) => (
-          <div key={item.key} className="flex flex-col items-center gap-1 overflow-hidden rounded-md p-1.5" style={{ height: layout.cellHeight }}>
+      <div role="status" aria-label={t("Uploading…")} className="grid content-start px-2 pb-2" style={{ gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`, gap: layout.gap, marginTop: -lift, paddingTop: 0 }}>
+        {items.map((item, index) => (
+          <div key={item.key} className="flex flex-col items-center gap-1 overflow-hidden rounded-md p-1.5" style={{ height: layout.cellHeight, gridColumnStart: index === 0 ? (after % layout.columns) + 1 : undefined }}>
             <div className="relative flex shrink-0 items-center justify-center" style={{ width: icon + 8, height: icon + 8 }}>
               <span style={{ width: icon, height: icon }}>
                 <FileTile item={{ kind: item.kind, type: "", name: item.name }} className="block" />
