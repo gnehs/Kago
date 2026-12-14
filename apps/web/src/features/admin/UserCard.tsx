@@ -52,9 +52,9 @@ export function UserCard({ user, groups, isMe, actions }: { user: UserAccount; g
       </span>
       {isMe ? <span className="shrink-0 text-xs text-muted">{t("You")}</span> : null}
       {off ? (
-        <Button className="h-6 shrink-0 px-2 text-xs" onClick={() => actions.setDisabled(user, false)}>{t("Enable")}</Button>
+        <Button size="sm" onClick={() => actions.setDisabled(user, false)}>{t("Enable")}</Button>
       ) : (
-        <Button className="h-6 shrink-0 px-2 text-xs" onClick={() => actions.edit(user)}>{t("Edit")}</Button>
+        <Button size="sm" onClick={() => actions.edit(user)}>{t("Edit")}</Button>
       )}
       {hasMenu ? (
         <KagoDropdownMenu

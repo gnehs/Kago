@@ -30,7 +30,7 @@ function FileList({ files, render }: { files: ConvertRunFile[]; render: (file: C
       {files.slice(0, shown).map((file, index) => <li key={index} className="flex items-baseline gap-3 text-xs">{render(file)}</li>)}
       {files.length > shown ? (
         <li>
-          <Button className="h-5 px-2 text-xs" onClick={() => setShown((count) => count + FILES_MORE)}>{t("{count} more…", { count: files.length - shown })}</Button>
+          <Button size="sm" onClick={() => setShown((count) => count + FILES_MORE)}>{t("{count} more…", { count: files.length - shown })}</Button>
         </li>
       ) : null}
     </ul>

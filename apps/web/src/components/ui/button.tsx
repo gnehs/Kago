@@ -18,6 +18,7 @@ export const buttonVariants = cva(
       },
       size: {
         default: "h-(--kago-control-h) px-3",
+        sm: "h-6 px-2 text-xs",
         lg: "h-9 px-4",
         icon: "size-(--kago-control-h)"
       }

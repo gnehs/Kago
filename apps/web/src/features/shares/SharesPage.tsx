@@ -80,7 +80,7 @@ export function SharesPage({ roots }: { roots: Root[] }) {
             <section className={active.length > 0 ? "mt-2 flex flex-col gap-1" : "flex flex-col gap-1"}>
               <h2 className="m-0 flex min-h-5 items-center gap-2 px-1 pb-0.5 text-xs font-semibold text-muted">
                 <span className="min-w-0 flex-1 truncate">{t("No longer working · {count}", { count: dead.length })}</span>
-                <Button variant="destructive" className="h-5 px-2 text-xs" onClick={() => void actions.removeAll(dead)}>{t("Delete all")}</Button>
+                <Button variant="destructive" size="sm" onClick={() => void actions.removeAll(dead)}>{t("Delete all")}</Button>
               </h2>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">{cards(dead)}</ul>
             </section>

@@ -50,7 +50,7 @@ export function ShareCard({ share, rootName, now, creator, actions }: { share: S
       : { label: t("New link"), icon: <Link2 />, run: () => actions.rotate(share), why: t("This link was made before Kago kept links, so it can’t be copied. A new link can.") };
   const rotateMain = !fix && !share.token;
   const button = (
-    <Button className="h-6 shrink-0 px-2 text-xs" onClick={main.run}>
+    <Button size="sm" onClick={main.run}>
       {"icon" in main ? main.icon : null}
       {main.label}
     </Button>

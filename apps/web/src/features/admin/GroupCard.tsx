@@ -65,7 +65,7 @@ export function GroupCard({ group, members, access, disabled, open, onToggle, ac
             </span>
           </KagoTooltip>
         </div>
-        <Button className="h-6 shrink-0 px-2 text-xs" onClick={() => actions.addMembers(group)}><UserPlus />{t("Add members")}</Button>
+        <Button size="sm" onClick={() => actions.addMembers(group)}><UserPlus />{t("Add members")}</Button>
         <KagoDropdownMenu
           raised
           label={t("More actions")}
@@ -95,7 +95,7 @@ export function GroupCard({ group, members, access, disabled, open, onToggle, ac
           ))}
           {members.length > shown ? (
             <li className="flex h-7 items-center pl-[52px]">
-              <Button className="h-5 px-2 text-xs" onClick={() => setShown((was) => was + MEMBERS_MORE)}>{t("{count} more members…", { count: members.length - shown })}</Button>
+              <Button size="sm" onClick={() => setShown((was) => was + MEMBERS_MORE)}>{t("{count} more members…", { count: members.length - shown })}</Button>
             </li>
           ) : null}
         </ul>

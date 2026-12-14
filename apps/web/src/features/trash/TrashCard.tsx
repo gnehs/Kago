@@ -86,7 +86,7 @@ export function TrashCard({ item, section, view }: { item: TrashItem; section: T
         </span>
       </div>
       <SizeCell items={[item]} view={view} count />
-      <Button className="h-6 shrink-0 px-2 text-xs" disabled={busy} onClick={() => view.restore([item])}>{t("Restore")}</Button>
+      <Button size="sm" disabled={busy} onClick={() => view.restore([item])}>{t("Restore")}</Button>
       <MoreMenu disabled={busy} onDelete={() => view.destroy([item])} />
     </li>
   );
@@ -120,7 +120,7 @@ export function TrashGroupCard({ deletion, section, view }: { deletion: Deletion
           </span>
         </div>
         <SizeCell items={items} view={view} />
-        <Button className="h-6 shrink-0 px-2 text-xs" disabled={busy} onClick={() => view.restore(items)}><Undo2 />{t("Restore all")}</Button>
+        <Button size="sm" disabled={busy} onClick={() => view.restore(items)}><Undo2 />{t("Restore all")}</Button>
         <MoreMenu disabled={busy} onDelete={() => view.destroy(items)} />
       </div>
       {open ? (
@@ -130,13 +130,13 @@ export function TrashGroupCard({ deletion, section, view }: { deletion: Deletion
               <FileIcon item={iconOf(item)} className="size-4 shrink-0" />
               <KagoTooltip label={trashName(item)}><span className="min-w-0 flex-1 truncate">{trashName(item)}</span></KagoTooltip>
               <SizeCell items={[item]} view={view} />
-              <Button className="h-5 shrink-0 px-2 text-xs" disabled={view.busy.has(item.id)} onClick={() => view.restore([item])}>{t("Restore")}</Button>
+              <Button size="sm" disabled={view.busy.has(item.id)} onClick={() => view.restore([item])}>{t("Restore")}</Button>
               <MoreMenu disabled={view.busy.has(item.id)} onDelete={() => view.destroy([item])} />
             </li>
           ))}
           {items.length > shown ? (
             <li className="flex h-7 items-center pl-[52px]">
-              <Button className="h-5 px-2 text-xs" onClick={() => setShown((count) => count + MEMBERS_MORE)}>{t("{count} more…", { count: items.length - shown })}</Button>
+              <Button size="sm" onClick={() => setShown((count) => count + MEMBERS_MORE)}>{t("{count} more…", { count: items.length - shown })}</Button>
             </li>
           ) : null}
         </ul>
