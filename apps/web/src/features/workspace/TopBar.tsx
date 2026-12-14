@@ -100,7 +100,7 @@ export function TopBar({ user, onOpenPalette }: { user: Actor; onOpenPalette: ()
 
       <button
         aria-label={t("Quick open")}
-        className="kago-well flex h-7 shrink-0 items-center gap-2 rounded-full pr-2.5 pl-2.5 text-muted outline-none hover:text-ink focus-ring pointer-coarse:h-9"
+        className="kago-well flex h-7 shrink-0 items-center justify-center gap-2 rounded-full px-2.5 text-muted outline-none hover:text-ink focus-ring pointer-coarse:h-9 max-sm:aspect-square max-sm:px-0"
         onClick={onOpenPalette}
       >
         <Search className="size-3.5" />
