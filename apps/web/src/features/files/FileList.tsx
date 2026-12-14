@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { thumbnailUrl } from "@/api/client";
 import { KagoLoading } from "@/components/kago/empty-state";
+import { KagoProgressRing } from "@/components/kago/progress-ring";
 import { TagDots } from "@/features/tags/TagDots";
 import { formatDate, formatSize, kindLabel } from "@/lib/format";
 import { parentPath } from "@/lib/paths";
@@ -11,10 +12,11 @@ import { setFolderView } from "@/stores/settings";
 import { folderTitle, useFocused, useWorkspaceStore } from "@/stores/workspace";
 import type { FileItem, FolderView, FolderWindow } from "@/types/kago";
 import { startDragOut } from "./dragOut";
-import { FileIcon } from "@/components/kago/file-icon";
+import { FileIcon, FileTile } from "@/components/kago/file-icon";
 import { FileThumbnail } from "@/components/kago/file-thumbnail";
 import { GRID_SIZES, LIST_HEADER_HEIGHT, revealIndex, useFileLayout, useVisibleRange, type FileLayout, type FileTree } from "./fileLayout";
 import { useTouchPress, type TouchPress } from "./useTouchPress";
+import type { PendingItem } from "./useUploadsHere";
 import { t } from "@/lib/i18n";
 
 type FileListProps = {
@@ -37,6 +39,8 @@ type FileListProps = {
   onHold: (item: FileItem) => void;
   /** Dropping onto a folder puts the items inside it. Omitted when the window cannot be written to. */
   onDropInto?: (event: React.DragEvent, folder: FileItem) => void;
+  /** How far along the uploads into each folder listed are, by its path; nothing for one still being read. */
+  uploadsInto?: Map<string, number | null>;
 };
 
 type ViewProps = FileListProps & { selectedPaths: Set<string>; dropTarget: string | null; setDropTarget: (path: string | null) => void; cutPaths: Set<string> };
@@ -179,6 +183,7 @@ function ListView(props: ViewProps) {
                 <FileIcon item={item} />
                 <span className="truncate">{item.name}</span>
                 <TagDots tags={item.tags} />
+                <UploadRing into={props.uploadsInto} item={item} selected={selected && focused} />
                 {locateFrom !== undefined && whereIn(locateFrom, item) ? <span className={cn("ml-1 min-w-0 shrink-[2] truncate text-xs", !selected && "text-muted")} dir="rtl" title={whereIn(locateFrom, item)}><bdi>{whereIn(locateFrom, item)}</bdi></span> : null}
               </span>
               <span className={cn("hidden w-36 truncate tabular-nums @md:block", !selected && "text-muted")}>{formatDate(item.mtime)}</span>
@@ -253,11 +258,101 @@ function GridView(props: ViewProps) {
             </div>
             <span className={cn("line-clamp-2 max-w-full rounded-sm px-1.5 text-center leading-4 break-words", selectedClass(focused, selected))}>
               <TagDots tags={item.tags} className="mr-1 inline-flex align-[-1px]" />
-              {item.name}
+              <FittedName name={item.name} file={item.kind === "file"} width={layout.cellWidth - 24} />
+              <UploadRing into={props.uploadsInto} item={item} selected={selected && focused} className="ml-1 inline-block align-[-2px]" />
             </span>
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** On a folder's row, how far along what is being uploaded into it is. */
+function UploadRing({ into, item, selected, className }: { into?: Map<string, number | null>; item: FileItem; selected: boolean; className?: string }) {
+  if (!into?.has(item.path)) return null;
+  return (
+    <span role="img" aria-label={t("Uploading…")} className={cn("shrink-0", className)}>
+      <KagoProgressRing value={into.get(item.path) ?? 0} className={cn("size-3.5", !selected && "text-accent")} />
+    </span>
+  );
+}
+
+const measurer = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
+
+/**
+ * A name in two lines at most, as Finder sets one under an icon: one that does not fit gives way in the middle, so
+ * that how it ends, and a file's extension with it, can still be read. The extension is never broken across lines.
+ */
+function FittedName({ name, file, width }: { name: string; file: boolean; width: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const dot = name.lastIndexOf(".");
+  const ext = file && dot > 0 && name.length - dot <= 8 ? name.slice(dot) : "";
+  const stem = ext ? name.slice(0, dot) : name;
+  const [head, setHead] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!ref.current || !measurer || width <= 0) return;
+    measurer.font = getComputedStyle(ref.current).font;
+    // Lines are not filled to the last pixel where they wrap, so a little of each is left over.
+    const room = width * 2 * 0.92;
+    if (measurer.measureText(name).width <= room) return setHead(null);
+    const tail = stem.slice(-3) + ext;
+    const chars = Array.from(stem.slice(0, -3));
+    let low = 0;
+    let high = chars.length;
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (measurer.measureText(`${chars.slice(0, mid).join("")}…${tail}`).width <= room) low = mid;
+      else high = mid - 1;
+    }
+    setHead(`${chars.slice(0, low).join("")}…`);
+  }, [name, stem, ext, width]);
+  return (
+    <span ref={ref} title={head === null ? undefined : name}>
+      {head === null ? stem : head + stem.slice(-3)}
+      {ext ? <span className="whitespace-nowrap">{ext}</span> : null}
+    </span>
+  );
+}
+
+/**
+ * What is on its way into the folder shown, after what is there: each as a row or an icon of its own, drawn in a
+ * paler ink, with how far along it is. It is not an item yet, so it cannot be selected or opened.
+ */
+export function PendingUploads({ items, grid, layout, iconSize }: { items: PendingItem[]; grid: boolean; layout: FileLayout; iconSize: FolderWindow["iconSize"] }) {
+  if (items.length === 0) return null;
+  const state = (item: PendingItem) =>
+    item.phase === "reading" ? <span className="truncate text-xs text-muted">{t("Reading…")}</span> : item.phase === "queued" ? <span className="truncate text-xs text-muted">{t("Queued")}</span> : <progress className="h-1 w-full" value={item.fraction ?? undefined} max={1} />;
+  if (grid) {
+    const { icon } = GRID_SIZES[iconSize];
+    return (
+      <div role="status" aria-label={t("Uploading…")} className="grid content-start px-2 pb-2" style={{ gridTemplateColumns: `repeat(${layout.columns}, minmax(0, 1fr))`, gap: layout.gap, paddingTop: layout.top }}>
+        {items.map((item) => (
+          <div key={item.key} className="flex flex-col items-center gap-1 overflow-hidden rounded-md p-1.5" style={{ height: layout.cellHeight }}>
+            <div className="relative flex shrink-0 items-center justify-center" style={{ width: icon + 8, height: icon + 8 }}>
+              <span style={{ width: icon, height: icon }}>
+                <FileTile item={{ kind: item.kind, type: "", name: item.name }} className="block" />
+              </span>
+              {/* Over the foot of the icon, as Finder draws a copy coming in, so the name below keeps its two lines. */}
+              <progress className="absolute inset-x-[15%] bottom-0 h-1 w-auto" value={item.phase === "reading" ? undefined : (item.fraction ?? 0)} max={1} aria-label={item.phase === "queued" ? t("Queued") : undefined} />
+            </div>
+            <span className="line-clamp-2 max-w-full px-1.5 text-center leading-4 wrap-anywhere text-muted">
+              <FittedName name={item.name} file={item.kind === "file"} width={layout.cellWidth - 24} />
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div role="status" aria-label={t("Uploading…")} className="@container pb-2">
+      {items.map((item) => (
+        <div key={item.key} className="mx-1 flex h-(--kago-row-h) items-center gap-2 rounded-sm px-2">
+          <FileIcon item={{ kind: item.kind, type: "", name: item.name }} />
+          <span className="min-w-0 flex-1 truncate text-muted">{item.name}</span>
+          <span className="flex w-28 shrink-0 items-center justify-end @md:w-56">{state(item)}</span>
+        </div>
+      ))}
     </div>
   );
 }

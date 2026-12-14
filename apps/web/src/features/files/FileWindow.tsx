@@ -14,7 +14,7 @@ import { useRecentStore } from "@/stores/recent";
 import { folderTitle, useWorkspaceStore } from "@/stores/workspace";
 import type { FileWindow, FolderWindow, Root } from "@/types/kago";
 import { DropLayer } from "./DropLayer";
-import { FileColumns, FileList } from "./FileList";
+import { FileColumns, FileList, PendingUploads } from "./FileList";
 import { FileMenu } from "./FileMenu";
 import { FileStatusBar } from "./FileStatusBar";
 import { FileToolbar } from "./FileToolbar";
@@ -35,6 +35,7 @@ import { useMarqueeSelection } from "./useMarqueeSelection";
 import { useOpenFolders } from "./useOpenFolders";
 import { useScrollMemory } from "./useScrollMemory";
 import { useUploadPicker } from "./useUploadPicker";
+import { useUploadsHere } from "./useUploadsHere";
 import { classifyFileWindowError, WindowErrorState } from "./WindowErrorState";
 
 const store = useWorkspaceStore.getState;
@@ -65,6 +66,10 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
   // The sidebar over the list of a narrow window. It is only ever opened for a moment, so it is not kept with the window.
   const [drawer, setDrawer] = useState(false);
   const layout = useFileLayout(scroller, win.viewMode, win.iconSize);
+  const listedNames = useMemo(() => fileList.data?.items.map((item) => item.name) ?? [], [fileList.data]);
+  const uploads = useUploadsHere(win.rootSlug, win.logicalPath, listedNames);
+  // Search results and the columns are not the folder as it is, so what is on its way into it is not drawn among them.
+  const pending = searching || columns ? [] : uploads.pending;
   const marquee = useMarqueeSelection(win.id, (area) => indexesInArea(layout, listed.length, area).map((index) => listed[index]!.path));
 
   useEffect(() => {
@@ -162,7 +167,7 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
               {...(columns ? {} : marquee.handlers)}
             >
               {fileList.isLoading || (searching && listed.length === 0 && search.pending && !searched.isError) ? <KagoLoading /> : null}
-              {fileList.data && listed.length === 0 && !(searching && search.pending && !searched.isError) ? (
+              {fileList.data && listed.length === 0 && pending.length === 0 && !(searching && search.pending && !searched.isError) ? (
                 <KagoEmptyState
                   className="h-full"
                   icon={searching && !searched.isError ? <Search /> : <Folder />}
@@ -184,13 +189,16 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
                   onDropInto={readonly ? undefined : drop.dropInto}
                 />
               ) : (
-                <FileList window={win} items={items} tree={tree} locateFrom={searching ? win.logicalPath : undefined} scroller={scroller} layout={layout} onSelect={selectItem} onOpen={openItem} onContextItem={onContextItem} onTap={tapItem} onHold={holdItem} onDropInto={readonly ? undefined : (event, folder) => drop.dropInto(event, folder.path)} />
+                <FileList window={win} items={items} tree={tree} locateFrom={searching ? win.logicalPath : undefined} scroller={scroller} layout={layout} onSelect={selectItem} onOpen={openItem} onContextItem={onContextItem} onTap={tapItem} onHold={holdItem} onDropInto={readonly ? undefined : (event, folder) => drop.dropInto(event, folder.path)} uploadsInto={uploads.into} />
               )}
+              <PendingUploads items={pending} grid={win.viewMode === "grid"} layout={layout} iconSize={win.iconSize} />
               {marquee.style ? <div className="pointer-events-none absolute border border-accent bg-accent/15" style={marquee.style} /> : null}
             </div>
           </KagoContextMenu>
         )}
         {win.inspectorOpen ? <Inspector window={win} selection={selectedItems} /> : null}
+        {/* Where a drop lands: a ring the width of a focus ring, and a wash of the accent, which show over a photo behind the window too. */}
+        {drop.dropActive && !readonly && !error ? <div className="pointer-events-none absolute inset-0 z-10 bg-accent-soft/50 ring-2 ring-accent ring-inset" /> : null}
       </div>
 
       <FileStatusBar selectedItems={selectedItems} allItems={allItems} readonly={readonly} actions={actions} error={error} search={search} fileList={fileList} />

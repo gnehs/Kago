@@ -1,7 +1,6 @@
 import { Ban, Copy, FolderInput, Upload, X } from "lucide-react";
 import { KagoMenuButton, KagoMenuNote, KagoMenuSeparator } from "@/components/kago/menu";
 import { t } from "@/lib/i18n";
-import { cn } from "@/lib/utils";
 import { folderTitle } from "@/stores/workspace";
 import type { FolderWindow } from "@/types/kago";
 import type { DropChoice } from "./useFileDrop";
@@ -12,7 +11,7 @@ export function DropLayer({ win, active, readonly, choice, actions, onClose }: {
   return (
     <>
       {active ? (
-        <div className={cn("pointer-events-none absolute inset-0 z-20 rounded-[inherit]", !readonly && "ring-2 ring-accent ring-inset")}>
+        <div className="pointer-events-none absolute inset-0 z-20 rounded-[inherit]">
           {/* Files brought from outside are told what letting go will do, or why it will do nothing. */}
           {active === "files" ? (
             <span className="absolute bottom-11 left-1/2 flex h-8 max-w-[calc(100%-24px)] -translate-x-1/2 items-center gap-2 kago-glass rounded-full pr-3.5 pl-3 font-medium whitespace-nowrap">
