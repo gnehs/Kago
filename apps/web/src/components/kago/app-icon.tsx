@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { HardDrive, Server } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /** A rounded square whose corners ease into its sides instead of meeting them, on a 96px field. */
@@ -58,6 +59,12 @@ export function locationTone(slug: string) {
   let sum = 0;
   for (const character of slug) sum += character.codePointAt(0)!;
   return (sum % 8) + 1;
+}
+
+/** A location wherever it is named: its disk, or the server it is on, in the colour its slug gives it. The folder tree set the pattern. */
+export function KagoLocationIcon({ slug, remote, className }: { slug: string; remote?: boolean; className?: string }) {
+  const Icon = remote ? Server : HardDrive;
+  return <Icon aria-hidden className={cn("shrink-0", className)} style={{ color: `var(--kago-app-${locationTone(slug)})` }} />;
 }
 
 /**

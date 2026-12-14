@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { byName } from "@/lib/sort";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { ChevronRight, ClipboardPaste, Copy, Download, ExternalLink, FolderOpen, FolderPlus, HardDrive, PanelTop, Pencil, Scissors, Server, Star, StarOff, Trash2 } from "lucide-react";
+import { ChevronRight, ClipboardPaste, Copy, Download, ExternalLink, FolderOpen, FolderPlus, PanelTop, Pencil, Scissors, Star, StarOff, Trash2 } from "lucide-react";
 import { useFileList } from "@/api/hooks";
-import { locationTone } from "@/components/kago/app-icon";
+import { KagoLocationIcon } from "@/components/kago/app-icon";
 import { KagoContextMenu, KagoMenuItem, KagoMenuSeparator } from "@/components/kago/menu";
 import { baseName, nfc, parentPath } from "@/lib/paths";
 import { usePointerDrag } from "@/lib/usePointerDrag";
@@ -246,7 +246,6 @@ function Favorite({ tree, rootSlug, path, label }: { tree: Tree; rootSlug: strin
   const current = window.rootSlug === rootSlug && window.logicalPath === path;
   const here = { rootSlug, path };
   const openTab = () => store().openTab(window.id, { rootSlug, logicalPath: path });
-  const RootIcon = tree.remote.has(rootSlug) ? Server : HardDrive;
   return (
     <KagoContextMenu
       menu={
@@ -282,7 +281,7 @@ function Favorite({ tree, rootSlug, path, label }: { tree: Tree; rootSlug: strin
           if (!tree.readonly.has(rootSlug)) tree.onDropInto(event, here);
         }}
       >
-        {path !== "/" ? <FileIcon item={FOLDER} /> : <RootIcon className="shrink-0" style={{ color: `var(--kago-app-${locationTone(rootSlug)})` }} />}
+        {path !== "/" ? <FileIcon item={FOLDER} /> : <KagoLocationIcon slug={rootSlug} remote={tree.remote.has(rootSlug)} />}
         <span className="min-w-0 flex-1 truncate">{label}</span>
       </div>
     </KagoContextMenu>
@@ -299,7 +298,6 @@ function Node({ tree, rootSlug, path, label, depth, locked }: { tree: Tree; root
   const here = { rootSlug, path };
   const favorite = useIsFavorite(rootSlug, path);
   const openTab = () => store().openTab(window.id, { rootSlug, logicalPath: path });
-  const RootIcon = tree.remote.has(rootSlug) ? Server : HardDrive;
   const readonly = locked || tree.readonly.has(rootSlug);
   /** Where the window is, when that is this folder or somewhere inside it. */
   const inside = window.rootSlug === rootSlug && isWithin(window.logicalPath, path) ? window.logicalPath.slice(path.length) : null;
@@ -376,7 +374,7 @@ function Node({ tree, rootSlug, path, label, depth, locked }: { tree: Tree; root
           >
             <ChevronRight className={cn("size-3.5 transition-transform", open && "rotate-90")} />
           </button>
-          {path !== "/" ? <FileIcon item={FOLDER} /> : <RootIcon className="shrink-0" style={{ color: `var(--kago-app-${locationTone(rootSlug)})` }} />}
+          {path !== "/" ? <FileIcon item={FOLDER} /> : <KagoLocationIcon slug={rootSlug} remote={tree.remote.has(rootSlug)} />}
           <span className="min-w-0 flex-1 truncate">{label}</span>
         </div>
       </KagoContextMenu>

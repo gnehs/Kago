@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Folder, Plus, Search } from "lucide-react";
 import { useFileList } from "@/api/hooks";
+import { KagoLocationIcon } from "@/components/kago/app-icon";
 import { KagoBadge } from "@/components/kago/badge";
 import { KagoEmptyState, KagoLoading } from "@/components/kago/empty-state";
 import { KagoIconButton } from "@/components/kago/icon-button";
@@ -91,7 +92,7 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
   return (
     <KagoWindow
       window={win}
-      icon={<FileIcon item={FOLDER} />}
+      icon={win.logicalPath === "/" ? <KagoLocationIcon slug={win.rootSlug} remote={roots.find((root) => root.slug === win.rootSlug)?.provider !== "local"} /> : <FileIcon item={FOLDER} />}
       titleBar={win.tabs.length > 1 ? <TabStrip window={win} roots={roots} /> : undefined}
       titleExtra={
         <>

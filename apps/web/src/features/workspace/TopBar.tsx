@@ -9,6 +9,7 @@ import { KagoPopover } from "@/components/kago/popover";
 import { KagoProgressRing } from "@/components/kago/progress-ring";
 import { KagoTooltip } from "@/components/kago/tooltip";
 import { Button } from "@/components/ui/button";
+import { KagoLocationIcon } from "@/components/kago/app-icon";
 import { BrandMark } from "@/components/kago/brand-mark";
 import { markSignedOut } from "@/features/auth/sso";
 import { TaskRow } from "@/features/tasks/TaskRow";
@@ -90,7 +91,7 @@ export function TopBar({ user, onOpenPalette }: { user: Actor; onOpenPalette: ()
                 )}
                 onClick={() => activate(window)}
               >
-                {windowIcon(window)}
+                <WindowIcon window={window} />
                 <span className="truncate">{windowTitle(window)}</span>
               </button>
             </KagoTooltip>
@@ -118,9 +119,11 @@ type OpenWindow = FileWindow | AppWindow | ExternalWindow | PreviewWindow;
 /** The name a window goes by on the bar. */
 const windowTitle = (window: OpenWindow) => ("rootSlug" in window ? folderTitle(window.rootSlug, window.logicalPath) : window.title);
 
-function windowIcon(window: OpenWindow) {
+function WindowIcon({ window }: { window: OpenWindow }) {
+  const roots = useRoots().data;
   if ("app" in window) return window.app === "external" ? <ExternalAppGlyph icon={window.external.icon} /> : appIcons[window.app];
   if ("preview" in window) return <FileIcon item={window.preview.item} />;
+  if (window.logicalPath === "/") return <KagoLocationIcon slug={window.rootSlug} remote={roots?.find((root) => root.slug === window.rootSlug)?.provider !== "local"} />;
   return <FileIcon item={{ kind: "folder", type: "", name: "" }} />;
 }
 
@@ -173,7 +176,7 @@ function WindowSwitcher({ windows, focusedId, anyVisible, onToggleDesktop }: { w
                   className={cn("flex h-12 min-w-0 flex-1 items-center gap-2.5 rounded-md pl-2.5 text-left outline-none focus-ring", window.minimized && "text-muted [&_svg]:grayscale [&_img]:grayscale")}
                   onClick={() => bringForward(window)}
                 >
-                  <span className="flex shrink-0 [&_svg]:size-5">{windowIcon(window)}</span>
+                  <span className="flex shrink-0 [&_svg]:size-5"><WindowIcon window={window} /></span>
                   <span className="flex min-w-0 flex-col">
                     <span className="truncate font-medium">{windowTitle(window)}</span>
                     {windowPlace(window) === windowTitle(window) ? null : <span className="truncate text-xs text-muted">{windowPlace(window)}</span>}
@@ -198,7 +201,7 @@ function WindowSwitcher({ windows, focusedId, anyVisible, onToggleDesktop }: { w
         </>
       }
     >
-      {front ? <span className="flex shrink-0">{windowIcon(front)}</span> : null}
+      {front ? <span className="flex shrink-0"><WindowIcon window={front} /></span> : null}
       <span className="min-w-0 truncate">{front ? windowTitle(front) : t("Desktop")}</span>
       <ChevronDown className="size-3.5 shrink-0 text-muted" />
       {/* How many windows are open, in a box the way a phone's browser counts its tabs. */}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { byName } from "@/lib/sort";
 import { keys } from "@/api/keys";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, FolderPlus, HardDrive, Server } from "lucide-react";
+import { ChevronRight, FolderPlus } from "lucide-react";
 import { api } from "@/api/client";
 import { useFileList } from "@/api/hooks";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ import { baseName, displayPath, nfc } from "@/lib/paths";
 import { run } from "@/lib/run";
 import { cn } from "@/lib/utils";
 import type { Root } from "@/types/kago";
-import { locationTone } from "./app-icon";
+import { KagoLocationIcon } from "./app-icon";
 import { KagoDialog, KagoDialogActions } from "./dialog";
 import { FileIcon } from "./file-icon";
 import { t } from "@/lib/i18n";
@@ -35,10 +35,7 @@ function lineage(folder: FolderRef): FolderRef[] {
   return [{ rootSlug: folder.rootSlug, path: "/" }, ...parts.map((_, index) => ({ rootSlug: folder.rootSlug, path: `/${parts.slice(0, index + 1).join("/")}` }))];
 }
 
-function RootGlyph({ root }: { root: Root }) {
-  const Icon = root.provider === "local" ? HardDrive : Server;
-  return <Icon className="shrink-0" style={{ color: `var(--kago-app-${locationTone(root.slug)})` }} />;
-}
+const RootGlyph = ({ root }: { root: Root }) => <KagoLocationIcon slug={root.slug} remote={root.provider !== "local"} />;
 
 /**
  * A folder of some location, as a field of a form: it shows where it points and opens a picker to point it

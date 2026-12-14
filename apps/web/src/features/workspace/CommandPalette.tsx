@@ -2,6 +2,7 @@ import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } 
 import { Dialog } from "@base-ui/react/dialog";
 import { CircleUserRound, Clock, Star, FileVideo, Fingerprint, Folder, HardDrive, Info, KeyRound, LayoutGrid, RefreshCw, ScrollText, Search, UserRound, UsersRound } from "lucide-react";
 import { useExternalApps } from "@/api/hooks";
+import { KagoLocationIcon } from "@/components/kago/app-icon";
 import { KagoKbd } from "@/components/kago/kbd";
 import { ExternalAppGlyph } from "@/components/kago/external-app-icon";
 import { appHost, openExternalApp } from "@/features/apps/externalApps";
@@ -51,7 +52,7 @@ function suggestions(query: string, roots: Root[], activeRootSlug: string | unde
   const pushPath = (root: Root, rawPath: string) => {
     const logicalPath = normalizeLogicalPath(rawPath);
     if (!logicalPath) return;
-    if (logicalPath === "/") pushFolder(root.slug, "/", root.name, <HardDrive />);
+    if (logicalPath === "/") pushFolder(root.slug, "/", root.name, <KagoLocationIcon slug={root.slug} remote={root.provider !== "local"} />);
     else pushFolder(root.slug, logicalPath, baseName(logicalPath), <Folder />);
   };
 
