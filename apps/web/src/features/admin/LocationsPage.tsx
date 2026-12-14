@@ -58,7 +58,7 @@ export function LocationsPage({ roots }: { roots: Root[] }) {
   }
 
   async function remove(root: Root) {
-    if (!(await confirmAction({ window: scope, title: t("Remove this location?"), subject: { icon: <KagoStatusIcon large>{root.readonly ? <Lock /> : <Server />}</KagoStatusIcon>, name: root.name, detail: [providerLabel(root.provider), remoteAddress(storage.data?.roots.find((item) => item.id === root.id))].filter(Boolean).join(" · ") }, description: t("Its files stay where they are. Share links, permission rules and tags that point into it are removed."), confirmLabel: t("Remove"), destructive: true }))) return;
+    if (!(await confirmAction({ window: scope, title: t("Remove this location?"), subject: { icon: <KagoLocationIcon slug={root.slug} remote={root.provider !== "local"} className="size-10" />, name: root.name, detail: [root.readonly ? t("Read-only") : null, providerLabel(root.provider), remoteAddress(storage.data?.roots.find((item) => item.id === root.id))].filter(Boolean).join(" · ") }, description: t("Its files stay where they are. Share links, permission rules and tags that point into it are removed."), confirmLabel: t("Remove"), destructive: true }))) return;
     await run(async () => {
       await api(`/api/roots/${root.id}`, { method: "DELETE" });
       setEditing(null);
