@@ -4,7 +4,7 @@ import { api } from "@/api/client";
 import { useRoots, useTasks } from "@/api/hooks";
 import { avatarUrl, KagoAvatar } from "@/components/kago/avatar";
 import { KagoEmptyState } from "@/components/kago/empty-state";
-import { KagoDropdownMenu, KagoMenuItem, KagoMenuSeparator } from "@/components/kago/menu";
+import { KagoDropdownMenu, KagoMenuItem } from "@/components/kago/menu";
 import { KagoPopover } from "@/components/kago/popover";
 import { KagoProgressRing } from "@/components/kago/progress-ring";
 import { KagoTooltip } from "@/components/kago/tooltip";
@@ -230,14 +230,13 @@ function UserMenu({ user }: { user: Actor }) {
       sideOffset={10}
       menu={
         <>
-          <div className="flex max-w-64 items-center gap-2.5 px-2 pt-1.5 pb-2">
+          <div className="flex max-w-64 items-center gap-2.5 px-2 pt-1.5 pb-3.5">
             <KagoAvatar name={name} picture={picture} className="size-9 text-sm" />
             <div className="flex min-w-0 flex-col">
               <span className="truncate font-medium">{user.displayName}</span>
               <span className="truncate text-xs text-muted">{user.email}</span>
             </div>
           </div>
-          <KagoMenuSeparator />
           <KagoMenuItem icon={<CircleUserRound />} onClick={() => useWorkspaceStore.getState().openApp("settings", "account")}>{t("Account")}</KagoMenuItem>
           <KagoMenuItem icon={<Settings />} onClick={() => useWorkspaceStore.getState().openApp("settings")}>{t("Settings")}</KagoMenuItem>
           <KagoMenuItem icon={<Info />} onClick={() => useWorkspaceStore.getState().openApp("settings", "about")}>{t("About")}</KagoMenuItem>
