@@ -125,6 +125,7 @@ const errorLabels: Record<string, string> = {
   "Path not found": t("The source or destination no longer exists"),
   "Symlink paths are not allowed": t("Symbolic links aren’t supported"),
   "Task failed": t("An unexpected error occurred"),
+  "Not a readable zip archive": t("Not a readable zip archive"),
   "This task’s settings are not valid": t("This task’s settings are not valid"),
   "The remote location could not be reached": t("The remote location could not be reached"),
   "The remote location refused this: the account Kago signs in with has no permission there": t("The remote location refused this: the account Kago signs in with has no permission there"),

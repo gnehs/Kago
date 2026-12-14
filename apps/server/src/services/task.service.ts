@@ -982,7 +982,9 @@ export class TaskService {
       // A remote archive is fetched whole before it can be read, and nothing counts on the way.
       if (isRemote(safe.root)) progress.preparing();
       const archivePath = await this.storage.localFile(safe, await this.storage.stat(safe));
-      const zip = await openZipArchive(archivePath);
+      const zip = await openZipArchive(archivePath).catch((error: unknown) => {
+        throw mapZipArchiveError(error);
+      });
       let stats: { totalFiles: number; totalBytes: number; totalEntries: number; password?: string };
       try {
         stats = await this.validateExtractEntries(zip, passwords, given !== undefined);
@@ -1002,7 +1004,9 @@ export class TaskService {
     const storedNames = new StoredNames(LOADED_AT);
     let remainingBytes = maxExtractBytes;
     for (const archive of archives) {
-      const zip = await openZipArchive(archive.path);
+      const zip = await openZipArchive(archive.path).catch((error: unknown) => {
+        throw mapZipArchiveError(error);
+      });
       try {
         let entryCount = 0;
         for await (const entry of zip.eachEntry()) {
@@ -1431,7 +1435,20 @@ function mapZipArchiveError(error: unknown): unknown {
   if (error instanceof Error && /^(?:absolute path:|invalid relative path:|invalid characters in fileName:)/.test(error.message)) {
     return new AppError(400, "Unsafe zip entry", "UNSAFE_ZIP_ENTRY");
   }
+  if (isDamagedZip(error)) return new AppError(400, "Not a readable zip archive", "INVALID_ZIP");
   return error;
+}
+
+/**
+ * What yauzl and zlib say of bytes that are not a zip, or a zip cut short or broken inside. Matched by their words:
+ * neither gives these errors a code of their own, and a disk error or a cancelled task must not be taken for one.
+ */
+function isDamagedZip(error: unknown): boolean {
+  if (!(error instanceof Error) || error instanceof AppError) return false;
+  const code = (error as NodeJS.ErrnoException).code;
+  if (code === "Z_DATA_ERROR" || code === "Z_BUF_ERROR") return true;
+  if (code !== undefined) return false;
+  return /signature|end of central directory|invalid (?:comment length|zip64|code lengths|distance|block type|stored block)|unsupported compression|not supported|overflows file bounds|bytes in the stream|unexpected EOF|size mismatch|too many length or distance/i.test(error.message);
 }
 
 function safeJoin(rootPath: string, segments: string[]): string {
