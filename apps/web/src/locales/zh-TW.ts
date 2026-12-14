@@ -386,6 +386,8 @@ export const zhTW: Dictionary = {
   "Couldn’t read the table": "無法讀取資料表",
   "Primary key": "主鍵",
   "No more rows": "沒有更多資料列",
+  "First page": "第一頁",
+  "Last page": "最後一頁",
   "This table is empty": "這個資料表是空的",
   "Discard the changes?": "要捨棄變更嗎？",
   "Unsaved changes will be lost.": "尚未儲存的變更會遺失。",

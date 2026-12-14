@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Database, Eye, KeyRound, Table2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Database, Eye, KeyRound, Table2 } from "lucide-react";
 import { useState } from "react";
 import { useSqliteOverview, useSqliteRows, type FileVersion } from "@/api/hooks";
 import { KagoEmptyState, KagoLoading } from "@/components/kago/empty-state";
@@ -70,6 +70,7 @@ function SqliteRows({ rootSlug, file, table, offset, onOffset }: { rootSlug: str
   const page = query.data;
   // The schema names the columns before the first page arrives, and says more about them than a result set does.
   const columns = page?.columns ?? table.columns.map((column) => column.name);
+  const lastOffset = page?.total ? Math.floor((page.total - 1) / PAGE_SIZE) * PAGE_SIZE : null;
   const described = new Map(table.columns.map((column) => [column.name, column]));
 
   return (
@@ -113,11 +114,18 @@ function SqliteRows({ rootSlug, file, table, offset, onOffset }: { rootSlug: str
         <span className="mr-auto tabular-nums">
           {page ? rangeLabel(page) : ""}
         </span>
+        <KagoIconButton label={t("First page")} size="sm" disabled={offset === 0} onClick={() => onOffset(0)}>
+          <ChevronsLeft />
+        </KagoIconButton>
         <KagoIconButton label={t("Back")} size="sm" disabled={offset === 0} onClick={() => onOffset(Math.max(0, offset - PAGE_SIZE))}>
           <ChevronLeft />
         </KagoIconButton>
         <KagoIconButton label={t("Forward")} size="sm" disabled={!page?.hasMore} onClick={() => onOffset(offset + PAGE_SIZE)}>
           <ChevronRight />
+        </KagoIconButton>
+        {/* A view, or a table too large to count, has no total, so its last page is unknown. */}
+        <KagoIconButton label={t("Last page")} size="sm" disabled={lastOffset === null || offset >= lastOffset} onClick={() => lastOffset !== null && onOffset(lastOffset)}>
+          <ChevronsRight />
         </KagoIconButton>
       </KagoStatusBar>
     </div>

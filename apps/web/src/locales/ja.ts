@@ -386,6 +386,8 @@ export const ja: Dictionary = {
   "Couldn’t read the table": "テーブルを読み込めません",
   "Primary key": "主キー",
   "No more rows": "これ以上の行はありません",
+  "First page": "最初のページ",
+  "Last page": "最後のページ",
   "This table is empty": "このテーブルは空です",
   "Discard the changes?": "変更を破棄しますか？",
   "Unsaved changes will be lost.": "保存していない変更は失われます。",

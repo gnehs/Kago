@@ -386,6 +386,8 @@ export const zhCN: Dictionary = {
   "Couldn’t read the table": "无法读取数据表",
   "Primary key": "主键",
   "No more rows": "没有更多数据行",
+  "First page": "第一页",
+  "Last page": "最后一页",
   "This table is empty": "这个数据表是空的",
   "Discard the changes?": "要放弃更改吗？",
   "Unsaved changes will be lost.": "尚未保存的更改会丢失。",
