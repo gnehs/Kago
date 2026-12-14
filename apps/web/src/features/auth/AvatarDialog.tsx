@@ -153,105 +153,107 @@ function AvatarCropper({ request }: { request: AvatarRequest }) {
 
   return (
     <form
-      className="flex flex-col gap-3 p-4 pt-2"
+      className="flex min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
         if (!saving && (picture || failed)) void save();
       }}
     >
-      <p className="m-0 text-muted">{failed ? t("This picture can’t be shown here, so its middle will be used.") : t("Drag the picture to place it in the circle.")}</p>
-      {failed ? null : (
-        <>
-          <div
-            ref={stage}
-            role="group"
-            aria-label={t("Drag the picture to place it in the circle.")}
-            tabIndex={0}
-            className={cn("relative mx-auto aspect-square w-full touch-none overflow-hidden rounded-md bg-neutral-900 outline-none select-none focus-ring", dragging ? "cursor-grabbing" : "cursor-grab")}
-            style={{ maxWidth: STAGE }}
-            onPointerDown={(event) => {
-              // A third finger has nothing to add.
-              if (event.button !== 0 || pointers.current.size >= 2) return;
-              event.currentTarget.setPointerCapture(event.pointerId);
-              pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
-              setDragging(true);
-            }}
-            onPointerMove={(event) => {
-              const last = pointers.current.get(event.pointerId);
-              if (!last) return;
-              const next = { x: event.clientX, y: event.clientY };
-              pointers.current.set(event.pointerId, next);
-              const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
-              if (!other) {
-                moveBy(next.x - last.x, next.y - last.y);
-                return;
-              }
-              // Two fingers: the picture grows by as much as they moved apart, and follows the point midway between them.
-              const apart = (from: { x: number; y: number }) => Math.max(MIN_PINCH, Math.hypot(from.x - other.x, from.y - other.y));
-              const middle = { x: (last.x + other.x) / 2, y: (last.y + other.y) / 2 };
-              transform(apart(next) / apart(last), (next.x - last.x) / 2, (next.y - last.y) / 2, fromMiddle(event.currentTarget, middle.x, middle.y));
-            }}
-            onPointerUp={(event) => {
-              pointers.current.delete(event.pointerId);
-              setDragging(pointers.current.size > 0);
-            }}
-            onPointerCancel={(event) => {
-              pointers.current.delete(event.pointerId);
-              setDragging(pointers.current.size > 0);
-            }}
-            onKeyDown={(event) => {
-              const step = event.shiftKey ? 32 : 8;
-              const moves: Record<string, () => void> = {
-                ArrowLeft: () => moveBy(step, 0),
-                ArrowRight: () => moveBy(-step, 0),
-                ArrowUp: () => moveBy(0, step),
-                ArrowDown: () => moveBy(0, -step),
-                "+": () => zoomBy(1.1),
-                "=": () => zoomBy(1.1),
-                "-": () => zoomBy(1 / 1.1)
-              };
-              const move = moves[event.key];
-              if (!move) return;
-              event.preventDefault();
-              move();
-            }}
-          >
-            <img
-              alt=""
-              draggable={false}
-              src={pictureUrl(request.rootSlug, request.item)}
-              // A picture that is see-through in places is kept on white, so that is what it is shown on.
-              className="pointer-events-none absolute max-w-none bg-white"
-              style={picture ? { width: picture.width * scale, height: picture.height * scale, left: side / 2 - view.x * picture.width * scale, top: side / 2 - view.y * picture.height * scale } : { opacity: 0 }}
-              onLoad={(event) => {
-                const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
-                if (width > 0 && height > 0) setPicture({ width, height });
-                else setFailed(true);
+      <div className="flex min-h-0 flex-col gap-3 p-4 pt-2">
+        <p className="m-0 text-muted">{failed ? t("This picture can’t be shown here, so its middle will be used.") : t("Drag the picture to place it in the circle.")}</p>
+        {failed ? null : (
+          <>
+            <div
+              ref={stage}
+              role="group"
+              aria-label={t("Drag the picture to place it in the circle.")}
+              tabIndex={0}
+              className={cn("relative mx-auto aspect-square w-full touch-none overflow-hidden rounded-md bg-neutral-900 outline-none select-none focus-ring", dragging ? "cursor-grabbing" : "cursor-grab")}
+              style={{ maxWidth: STAGE }}
+              onPointerDown={(event) => {
+                // A third finger has nothing to add.
+                if (event.button !== 0 || pointers.current.size >= 2) return;
+                event.currentTarget.setPointerCapture(event.pointerId);
+                pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+                setDragging(true);
               }}
-              onError={() => setFailed(true)}
-            />
-            {/* What is kept is inside the circle; the rest of the picture is dimmed by the shadow the circle casts outwards. */}
-            <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 rounded-full shadow-[0_0_0_999px_rgb(0_0_0/0.55)] ring-2 ring-white" style={{ width: frame, height: frame }} />
-          </div>
-          <div className="flex items-center gap-2 text-muted [&>.lucide]:size-4">
-            <ZoomOut />
-            <KagoSlider
-              aria-label={t("Zoom")}
-              className="min-w-0 flex-1"
-              min={1}
-              max={MAX_ZOOM}
-              step={0.01}
-              disabled={!picture}
-              value={view.zoom}
-              onChange={(event) => change((current) => ({ ...current, zoom: Number(event.target.value) }))}
-            />
-            <ZoomIn />
-          </div>
-        </>
-      )}
+              onPointerMove={(event) => {
+                const last = pointers.current.get(event.pointerId);
+                if (!last) return;
+                const next = { x: event.clientX, y: event.clientY };
+                pointers.current.set(event.pointerId, next);
+                const other = [...pointers.current].find(([id]) => id !== event.pointerId)?.[1];
+                if (!other) {
+                  moveBy(next.x - last.x, next.y - last.y);
+                  return;
+                }
+                // Two fingers: the picture grows by as much as they moved apart, and follows the point midway between them.
+                const apart = (from: { x: number; y: number }) => Math.max(MIN_PINCH, Math.hypot(from.x - other.x, from.y - other.y));
+                const middle = { x: (last.x + other.x) / 2, y: (last.y + other.y) / 2 };
+                transform(apart(next) / apart(last), (next.x - last.x) / 2, (next.y - last.y) / 2, fromMiddle(event.currentTarget, middle.x, middle.y));
+              }}
+              onPointerUp={(event) => {
+                pointers.current.delete(event.pointerId);
+                setDragging(pointers.current.size > 0);
+              }}
+              onPointerCancel={(event) => {
+                pointers.current.delete(event.pointerId);
+                setDragging(pointers.current.size > 0);
+              }}
+              onKeyDown={(event) => {
+                const step = event.shiftKey ? 32 : 8;
+                const moves: Record<string, () => void> = {
+                  ArrowLeft: () => moveBy(step, 0),
+                  ArrowRight: () => moveBy(-step, 0),
+                  ArrowUp: () => moveBy(0, step),
+                  ArrowDown: () => moveBy(0, -step),
+                  "+": () => zoomBy(1.1),
+                  "=": () => zoomBy(1.1),
+                  "-": () => zoomBy(1 / 1.1)
+                };
+                const move = moves[event.key];
+                if (!move) return;
+                event.preventDefault();
+                move();
+              }}
+            >
+              <img
+                alt=""
+                draggable={false}
+                src={pictureUrl(request.rootSlug, request.item)}
+                // A picture that is see-through in places is kept on white, so that is what it is shown on.
+                className="pointer-events-none absolute max-w-none bg-white"
+                style={picture ? { width: picture.width * scale, height: picture.height * scale, left: side / 2 - view.x * picture.width * scale, top: side / 2 - view.y * picture.height * scale } : { opacity: 0 }}
+                onLoad={(event) => {
+                  const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+                  if (width > 0 && height > 0) setPicture({ width, height });
+                  else setFailed(true);
+                }}
+                onError={() => setFailed(true)}
+              />
+              {/* What is kept is inside the circle; the rest of the picture is dimmed by the shadow the circle casts outwards. */}
+              <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 rounded-full shadow-[0_0_0_999px_rgb(0_0_0/0.55)] ring-2 ring-white" style={{ width: frame, height: frame }} />
+            </div>
+            <div className="flex items-center gap-2 text-muted [&>.lucide]:size-4">
+              <ZoomOut />
+              <KagoSlider
+                aria-label={t("Zoom")}
+                className="min-w-0 flex-1"
+                min={1}
+                max={MAX_ZOOM}
+                step={0.01}
+                disabled={!picture}
+                value={view.zoom}
+                onChange={(event) => change((current) => ({ ...current, zoom: Number(event.target.value) }))}
+              />
+              <ZoomIn />
+            </div>
+          </>
+        )}
+      </div>
       <KagoDialogActions>
-        <Button onClick={close}>{t("Cancel")}</Button>
-        <Button type="submit" variant="default" disabled={saving || !(picture || failed)}>{saving ? t("Saving…") : t("Save")}</Button>
+        <Button size="lg" onClick={close}>{t("Cancel")}</Button>
+        <Button size="lg" type="submit" variant="default" disabled={saving || !(picture || failed)}>{saving ? t("Saving…") : t("Save")}</Button>
       </KagoDialogActions>
     </form>
   );

@@ -1258,7 +1258,6 @@ export const zhTW: Dictionary = {
   "Copy files with other extensions to the destination as they are": "其他副檔名的檔案原樣複製到目的地",
   "Copy the destination’s folder structure into the input folder now (folders only, no files)": "現在就把目的地的資料夾結構複製到輸入資料夾（只有資料夾，不含檔案）",
   "Convert {count} item | Convert {count} items": "轉檔 {count} 個項目",
-  "Convert “{name}”": "轉檔「{name}」",
   "The server has no ffmpeg, so it can’t convert anything.": "伺服器沒有 ffmpeg，無法轉檔。",
   "The new file goes in this folder, next to the original, which stays as it is.": "新檔案會放在這個資料夾，原始檔案維持不變。",
   "Convert": "轉檔",

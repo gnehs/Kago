@@ -43,13 +43,15 @@ function ExpiryBody({ edit, onClose, save }: BodyProps) {
   }
 
   return (
-    <form className="flex flex-col gap-4 p-4 pt-3" onSubmit={submit}>
-      <p className="m-0 min-w-0 truncate text-muted">{edit.name}</p>
-      <ExpiryField value={validity} onChange={setValidity} />
-      {edit.enable ? <p className="m-0 -mt-2 text-xs text-muted">{ENABLE_NOTE()}</p> : null}
+    <form className="flex min-h-0 flex-col" onSubmit={submit}>
+      <div className="flex min-h-0 flex-col gap-4 p-4 pt-3">
+        <p className="m-0 min-w-0 truncate text-muted">{edit.name}</p>
+        <ExpiryField value={validity} onChange={setValidity} />
+        {edit.enable ? <p className="m-0 -mt-2 text-xs text-muted">{ENABLE_NOTE()}</p> : null}
+      </div>
       <KagoDialogActions>
-        <Button onClick={onClose}>{t("Cancel")}</Button>
-        <Button type="submit" variant="default" disabled={!ready || busy}>{t("Save")}</Button>
+        <Button size="lg" onClick={onClose}>{t("Cancel")}</Button>
+        <Button size="lg" type="submit" variant="default" disabled={!ready || busy}>{t("Save")}</Button>
       </KagoDialogActions>
     </form>
   );
@@ -72,20 +74,22 @@ function LimitBody({ edit, onClose, save }: BodyProps) {
   }
 
   return (
-    <form className="flex flex-col gap-4 p-4 pt-3" onSubmit={(event) => {
+    <form className="flex min-h-0 flex-col" onSubmit={(event) => {
       event.preventDefault();
       if (value !== null) void commit(value);
     }}>
-      <p className="m-0 min-w-0 truncate text-muted">{edit.name}</p>
-      <FieldGroup label={folder ? t("Most visitors") : t("Most downloads")} hint={folder ? t("{count} visitor so far | {count} visitors so far", { count: used }) : t("{count} download so far | {count} downloads so far", { count: used })}>
-        <Input autoFocus type="number" min="1" step="1" aria-label={folder ? t("Most visitors") : t("Most downloads")} value={text} onChange={(event) => setText(event.target.value)} />
-      </FieldGroup>
-      {edit.enable ? <p className="m-0 -mt-2 text-xs text-muted">{ENABLE_NOTE()}</p> : null}
-      {tooLow ? <p role="alert" className="m-0 -mt-2 text-xs text-warning">{folder ? t("That is not more than have visited, so the link would stay shut.") : t("That is not more than has been downloaded, so the link would stay shut.")}</p> : null}
+      <div className="flex min-h-0 flex-col gap-4 p-4 pt-3">
+        <p className="m-0 min-w-0 truncate text-muted">{edit.name}</p>
+        <FieldGroup label={folder ? t("Most visitors") : t("Most downloads")} hint={folder ? t("{count} visitor so far | {count} visitors so far", { count: used }) : t("{count} download so far | {count} downloads so far", { count: used })}>
+          <Input autoFocus type="number" min="1" step="1" aria-label={folder ? t("Most visitors") : t("Most downloads")} value={text} onChange={(event) => setText(event.target.value)} />
+        </FieldGroup>
+        {edit.enable ? <p className="m-0 -mt-2 text-xs text-muted">{ENABLE_NOTE()}</p> : null}
+        {tooLow ? <p role="alert" className="m-0 -mt-2 text-xs text-warning">{folder ? t("That is not more than have visited, so the link would stay shut.") : t("That is not more than has been downloaded, so the link would stay shut.")}</p> : null}
+      </div>
       <KagoDialogActions>
-        {edit.share.max_downloads ? <Button className="mr-auto" onClick={() => void commit(null)} disabled={busy}>{t("No limit")}</Button> : null}
-        <Button onClick={onClose}>{t("Cancel")}</Button>
-        <Button type="submit" variant="default" disabled={value === null || busy}>{t("Save")}</Button>
+        {edit.share.max_downloads ? <Button size="lg" className="mr-auto" onClick={() => void commit(null)} disabled={busy}>{t("No limit")}</Button> : null}
+        <Button size="lg" onClick={onClose}>{t("Cancel")}</Button>
+        <Button size="lg" type="submit" variant="default" disabled={value === null || busy}>{t("Save")}</Button>
       </KagoDialogActions>
     </form>
   );

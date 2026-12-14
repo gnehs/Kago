@@ -4,7 +4,7 @@ import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { ArrowRight, GripVertical, X } from "lucide-react";
 import { create } from "zustand";
 import { api } from "@/api/client";
-import { KagoDialog } from "@/components/kago/dialog";
+import { KagoDialog, KagoDialogActions } from "@/components/kago/dialog";
 import { KagoIconButton } from "@/components/kago/icon-button";
 import { KagoVirtualList } from "@/components/kago/virtual-list";
 import { Button } from "@/components/ui/button";
@@ -207,11 +207,10 @@ function BatchRenameForm({ request }: { request: BatchRenameRequest }) {
           </KagoVirtualList>
         </section>
       </div>
-      <footer className="flex shrink-0 items-center gap-2 rounded-b-lg border-t border-line bg-elevated p-3">
-        <span className={cn("min-w-0 flex-1 truncate pl-1 text-xs", !reading && (plan.error || problems > 0) ? "text-danger" : "text-muted")} role="status">{status}</span>
+      <KagoDialogActions note={status} noteTone={!reading && (plan.error || problems > 0) ? "danger" : undefined}>
         <Button size="lg" onClick={() => settle(null)}>{t("Cancel")}</Button>
         <Button size="lg" variant="default" disabled={!canSubmit} onClick={() => settle(renamed.map((row) => ({ path: row.item.path, name: row.name })))}>{t("Rename")}</Button>
-      </footer>
+      </KagoDialogActions>
     </div>
   );
 }
@@ -226,7 +225,7 @@ export function BatchRenameDialogHost() {
 
   if (!request) return null;
   return (
-    <KagoDialog scope={request.window} open={Boolean(pending)} onClose={() => settle(null)} title={t("Rename {count} item | Rename {count} items", { count: request.items.length })} className="h-[min(620px,calc(100%-68px))] w-[min(860px,calc(100%-32px))]">
+    <KagoDialog scope={request.window} open={Boolean(pending)} onClose={() => settle(null)} title={t("Rename {count} item | Rename {count} items", { count: request.items.length })} className="max-h-[calc(100%-68px)] w-[min(860px,calc(100%-32px))]" style={{ height: `clamp(420px, ${300 + request.items.length * 28}px, 620px)` }}>
       <BatchRenameForm key={request.id} request={request} />
     </KagoDialog>
   );

@@ -81,20 +81,22 @@ export function ArchivePasswordDialogHost() {
   return (
     <KagoDialog scope={prompt.window} open={Boolean(pending)} onClose={() => settle(null)} title={prompt.wrong ? t("That password didn’t open the archive") : t("This archive needs a password")}>
       <form
-        className="flex flex-col gap-3 p-4 pt-2"
+        className="flex min-h-0 flex-col"
         onSubmit={(event) => {
           event.preventDefault();
           if (password) settle({ password, remember });
         }}
       >
-        <p className="m-0 truncate text-muted">{prompt.name}</p>
-        <Field label={t("Password")}>
-          <KagoPasswordInput autoFocus autoComplete="off" value={password} onChange={(event) => setPassword(event.target.value)} />
-        </Field>
-        <Checkbox label={t("Remember this password for other archives")} checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+        <div className="flex min-h-0 flex-col gap-3 p-4 pt-2">
+          <p className="m-0 truncate text-muted">{prompt.name}</p>
+          <Field label={t("Password")}>
+            <KagoPasswordInput autoFocus autoComplete="off" value={password} onChange={(event) => setPassword(event.target.value)} />
+          </Field>
+          <Checkbox label={t("Remember this password for other archives")} checked={remember} onChange={(event) => setRemember(event.target.checked)} />
+        </div>
         <KagoDialogActions>
-          <Button onClick={() => settle(null)}>{t("Cancel")}</Button>
-          <Button type="submit" variant="default" disabled={!password}>{t("Extract")}</Button>
+          <Button size="lg" onClick={() => settle(null)}>{t("Cancel")}</Button>
+          <Button size="lg" type="submit" variant="default" disabled={!password}>{t("Extract")}</Button>
         </KagoDialogActions>
       </form>
     </KagoDialog>

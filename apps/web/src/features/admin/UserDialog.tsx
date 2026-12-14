@@ -71,32 +71,33 @@ function UserForm({ target, onClose }: { target: UserDialogTarget; onClose: () =
   }
 
   return (
-    <form className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4 pt-3" onSubmit={submit}>
-      {user ? (
-        <div className="flex min-w-0 items-center gap-2.5">
-          <KagoAvatar name={personName(user)} picture={avatarUrl(user.id, user.avatar_at)} className="size-8" />
-          <span className="min-w-0 truncate text-muted" title={user.email}>{user.email}</span>
-        </div>
-      ) : (
-        <Field label="Email"><Input autoFocus type="email" autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} /></Field>
-      )}
-      <Field label={t("Display name")} hint={user ? undefined : t("Left empty, the part of the email before the @")}>
-        <Input autoFocus={Boolean(user)} autoComplete="off" value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
-      </Field>
-      {user ? null : (
-        <Field label={t("Initial password")} hint={t("At least {count} characters", { count: MIN_PASSWORD })}>
-          <KagoPasswordInput autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+    <form className="flex min-h-0 flex-col" onSubmit={submit}>
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4 pt-3">
+        {user ? (
+          <div className="flex min-w-0 items-center gap-2.5">
+            <KagoAvatar name={personName(user)} picture={avatarUrl(user.id, user.avatar_at)} className="size-8" />
+            <span className="min-w-0 truncate text-muted" title={user.email}>{user.email}</span>
+          </div>
+        ) : (
+          <Field label="Email"><Input autoFocus type="email" autoComplete="off" value={email} onChange={(event) => setEmail(event.target.value)} /></Field>
+        )}
+        <Field label={t("Display name")} hint={user ? undefined : t("Left empty, the part of the email before the @")}>
+          <Input autoFocus={Boolean(user)} autoComplete="off" value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
         </Field>
-      )}
-      <Field label={t("Role")} hint={lastAdmin ? t("The only enabled administrator can’t be made a standard user.") : undefined}>
-        <Select value={role} disabled={lastAdmin} onChange={(event) => setRole(event.target.value as Role)}>
-          {(Object.keys(roleLabels) as Role[]).map((value) => <option key={value} value={value}>{roleLabels[value]}</option>)}
-        </Select>
-      </Field>
-      <KagoDialogActions>
-        {problem ? <span role="status" className="mr-auto flex min-w-0 items-center text-xs text-muted">{problem}</span> : null}
-        <Button onClick={onClose}>{t("Cancel")}</Button>
-        <Button type="submit" variant="default" disabled={Boolean(problem) || busy}>{busy ? <KagoSpinner className="text-inherit" /> : null}{user ? t("Save") : t("Add user")}</Button>
+        {user ? null : (
+          <Field label={t("Initial password")} hint={t("At least {count} characters", { count: MIN_PASSWORD })}>
+            <KagoPasswordInput autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+          </Field>
+        )}
+        <Field label={t("Role")} hint={lastAdmin ? t("The only enabled administrator can’t be made a standard user.") : undefined}>
+          <Select value={role} disabled={lastAdmin} onChange={(event) => setRole(event.target.value as Role)}>
+            {(Object.keys(roleLabels) as Role[]).map((value) => <option key={value} value={value}>{roleLabels[value]}</option>)}
+          </Select>
+        </Field>
+      </div>
+      <KagoDialogActions note={problem ?? undefined}>
+        <Button size="lg" onClick={onClose}>{t("Cancel")}</Button>
+        <Button size="lg" type="submit" variant="default" disabled={Boolean(problem) || busy}>{busy ? <KagoSpinner className="text-inherit" /> : null}{user ? t("Save") : t("Add user")}</Button>
       </KagoDialogActions>
     </form>
   );

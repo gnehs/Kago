@@ -184,9 +184,9 @@ function TrackEditor({ request, onClose }: { request: EditorRequest; onClose: ()
   if (info.isLoading || (info.data && !tracks)) return <div className="p-8"><KagoLoading /></div>;
   if (!info.data?.video || !tracks) {
     return (
-      <div className="flex flex-col gap-3 p-4 pt-2">
-        <p className="m-0 text-muted text-pretty">{info.data && !info.data.transcode && !info.data.video ? t("The server has no ffmpeg, so it can’t read this video’s tracks.") : t("This file’s tracks couldn’t be read.")}</p>
-        <KagoDialogActions><Button onClick={onClose}>{t("Close")}</Button></KagoDialogActions>
+      <div className="flex flex-col">
+        <p className="m-0 p-4 pt-2 text-muted text-pretty">{info.data && !info.data.transcode && !info.data.video ? t("The server has no ffmpeg, so it can’t read this video’s tracks.") : t("This file’s tracks couldn’t be read.")}</p>
+        <KagoDialogActions><Button size="lg" onClick={onClose}>{t("Close")}</Button></KagoDialogActions>
       </div>
     );
   }
@@ -259,12 +259,10 @@ function TrackEditor({ request, onClose }: { request: EditorRequest; onClose: ()
           <Input value={name} onChange={(event) => setName(event.target.value)} />
         </Field>
       </div>
-      <footer className="shrink-0 rounded-b-lg border-t border-line bg-elevated p-3">
-        <KagoDialogActions>
-          <Button onClick={onClose}>{t("Cancel")}</Button>
-          <Button type="submit" variant="default" disabled={!canSubmit}>{busy ? <KagoSpinner className="text-inherit" /> : null}{t("Repack")}</Button>
-        </KagoDialogActions>
-      </footer>
+      <KagoDialogActions>
+        <Button size="lg" onClick={onClose}>{t("Cancel")}</Button>
+        <Button size="lg" type="submit" variant="default" disabled={!canSubmit}>{busy ? <KagoSpinner className="text-inherit" /> : null}{t("Repack")}</Button>
+      </KagoDialogActions>
     </form>
   );
 }

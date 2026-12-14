@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Dialog } from "@base-ui/react/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import { t } from "@/lib/i18n";
  * and moves and minimizes with it, while the other windows go on working. One opened from no window covers the page.
  * Inside a window that is known from where it is drawn; a dialog drawn from a host outside the windows is told by `scope`.
  */
-export function KagoDialog({ open, onClose, title, question, scope, onGone, className, children }: { open: boolean; onClose: () => void; title: ReactNode; /** It asks one thing and waits for the answer: the title is centred over a rule, as on a form. */ question?: boolean; /** The window it belongs to, when it is not drawn inside it; null for the page. */ scope?: string | null; /** Called once it has closed and faded out. */ onGone?: () => void; className?: string; children: ReactNode }) {
+export function KagoDialog({ open, onClose, title, question, scope, onGone, className, style, children }: { open: boolean; onClose: () => void; title: ReactNode; /** It asks one thing and waits for the answer: the title is centred over a rule, as on a form. */ question?: boolean; /** The window it belongs to, when it is not drawn inside it; null for the page. */ scope?: string | null; /** Called once it has closed and faded out. */ onGone?: () => void; className?: string; style?: CSSProperties; children: ReactNode }) {
   const inherited = useContext(WindowScope);
   const windowId = scope === undefined ? inherited : scope;
   const frame = useWorkspaceStore((state) => (windowId === null ? null : [...state.windows, ...state.appWindows, ...state.previewWindows].find((window) => window.id === windowId)));
@@ -50,7 +50,7 @@ export function KagoDialog({ open, onClose, title, question, scope, onGone, clas
       <Dialog.Root open={open} onOpenChange={(next) => !next && onClose()} onOpenChangeComplete={(next) => !next && onGone?.()}>
         <Dialog.Portal>
           <Dialog.Backdrop className="kago-backdrop fixed inset-0 z-[900] bg-overlay" />
-          <Dialog.Popup className={cn(popup, "fixed top-1/2 left-1/2 z-[900] max-h-[calc(100%-48px)]", className)}>{body}</Dialog.Popup>
+          <Dialog.Popup style={style} className={cn(popup, "fixed top-1/2 left-1/2 z-[900] max-h-[calc(100%-48px)]", className)}>{body}</Dialog.Popup>
         </Dialog.Portal>
       </Dialog.Root>
     );
@@ -72,15 +72,25 @@ export function KagoDialog({ open, onClose, title, question, scope, onGone, clas
     >
       <Dialog.Portal container={element}>
         <Dialog.Backdrop className="kago-backdrop absolute inset-x-0 top-(--kago-titlebar-h) bottom-0 z-20 bg-overlay" onClick={onClose} />
-        <Dialog.Popup className={cn(popup, "absolute top-[calc(50%+var(--kago-titlebar-h)/2)] left-1/2 z-30 max-h-[calc(100%-var(--kago-titlebar-h)-32px)]", className)}>{body}</Dialog.Popup>
+        <Dialog.Popup style={style} className={cn(popup, "absolute top-[calc(50%+var(--kago-titlebar-h)/2)] left-1/2 z-30 max-h-[calc(100%-var(--kago-titlebar-h)-32px)]", className)}>{body}</Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-/** The buttons at the foot of a dialog, at its far end: the way out first, what the dialog is for last. */
-export function KagoDialogActions({ children }: { children: ReactNode }) {
-  return <div className="flex justify-end gap-2 pt-1">{children}</div>;
+/**
+ * The foot of a dialog, on a strip of its own below the content: the way out first, what the dialog is for last, all as
+ * large buttons. Put it outside the padded part of the dialog so the strip runs edge to edge. Two answers that are
+ * each as likely as the other sit side by side and as wide as each other (`equal`), three stand under each other
+ * (`stacked`); otherwise they are at the far end, with `note` at the near end for what is not yet fine, or what will happen.
+ */
+export function KagoDialogActions({ children, note, noteTone, layout = "end" }: { children: ReactNode; note?: ReactNode; noteTone?: "danger"; layout?: "end" | "equal" | "stacked" }) {
+  return (
+    <footer className={cn("shrink-0 gap-2 rounded-b-lg border-t border-line bg-elevated p-3", layout === "end" ? "flex items-center justify-end" : layout === "equal" ? "grid grid-cols-2" : "grid grid-cols-1")}>
+      {note ? <span role="status" className={cn("min-w-0 flex-1 truncate pl-1 text-xs", noteTone === "danger" ? "text-danger" : "text-muted")}>{note}</span> : null}
+      {children}
+    </footer>
+  );
 }
 
 /** Renders the prompt/confirm dialogs requested through `promptText` and `confirmAction`. */
@@ -136,8 +146,7 @@ function QuestionDialog({ scope, onGone }: { scope: string; onGone: () => void }
             <Input ref={input} autoFocus value={value} placeholder={request.input.placeholder} onChange={(event) => setValue(event.target.value)} />
           ) : null}
         </div>
-        {/* The two answers, side by side and as wide as each other, on a strip of their own: the way out first, what the dialog is for last. Three are too many for one row, and stand under each other. */}
-        <footer className={cn("grid shrink-0 gap-2 rounded-b-lg border-t border-line bg-elevated p-3", request.alternative ? "grid-cols-1" : "grid-cols-2")}>
+        <KagoDialogActions layout={request.alternative ? "stacked" : "equal"}>
           <Button size="lg" onClick={() => settleDialog(scope, null)}>{t("Cancel")}</Button>
           {request.alternative ? (
             <Button size="lg" variant={request.alternative.destructive ? "destructive" : "outline"} onClick={() => settleDialog(scope, ALTERNATIVE)}>{request.alternative.label}</Button>
@@ -145,7 +154,7 @@ function QuestionDialog({ scope, onGone }: { scope: string; onGone: () => void }
           <Button size="lg" type="submit" variant={request.destructive ? "destructive-primary" : "default"} disabled={!canSubmit} autoFocus={!request.input}>
             {request.confirmLabel ?? t("OK")}
           </Button>
-        </footer>
+        </KagoDialogActions>
       </form>
     </KagoDialog>
   );

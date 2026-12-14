@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { useConvertSupport } from "@/api/hooks";
 import { KagoDialog, KagoDialogActions } from "@/components/kago/dialog";
+import { FileIcon } from "@/components/kago/file-icon";
 import { Button } from "@/components/ui/button";
 import type { ConvertSpec } from "@/types/kago";
 import { ConvertFields, specIsValid } from "./ConvertFields";
 import { specFor, supportedFormats, targetFormats, type MediaKind } from "./convertSpec";
+import { namedItem } from "@/lib/fileKind";
 import { t } from "@/lib/i18n";
 import { createPrompt } from "@/stores/prompt";
 
@@ -47,25 +49,33 @@ export function ConvertDialogHost() {
   const canSubmit = Boolean(support.data) && !unavailable && offered.includes(spec.format) && specIsValid(spec);
 
   return (
-    <KagoDialog scope={request.window ?? null} open={Boolean(pending)} onClose={() => settle(null)} title={count > 1 ? t("Convert {count} item | Convert {count} items", { count }) : t("Convert “{name}”", { name: request.names[0] ?? "" })}>
+    <KagoDialog scope={request.window ?? null} open={Boolean(pending)} onClose={() => settle(null)} title={count > 1 ? t("Convert {count} item | Convert {count} items", { count }) : t("Convert")}>
       <form
-        className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pt-2"
+        className="flex min-h-0 flex-col"
         onSubmit={(event) => {
           event.preventDefault();
           if (canSubmit) settle(spec);
         }}
       >
+        <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pt-2">
+          {count === 1 ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <FileIcon item={namedItem(request.names[0] ?? "", false)} className="size-5 shrink-0" />
+            <strong className="min-w-0 truncate font-medium" title={request.names[0]}>{request.names[0]}</strong>
+          </div>
+        ) : null}
         {unavailable ? (
-          <p className="m-0 text-muted text-pretty">{t("The server has no ffmpeg, so it can’t convert anything.")}</p>
-        ) : (
-          <>
-            <ConvertFields spec={spec} formats={formats} support={support.data} onChange={setSpec} />
-            <p className="m-0 text-xs text-faint text-pretty">{t("The new file goes in this folder, next to the original, which stays as it is.")}</p>
-          </>
-        )}
+            <p className="m-0 text-muted text-pretty">{t("The server has no ffmpeg, so it can’t convert anything.")}</p>
+          ) : (
+            <>
+              <ConvertFields spec={spec} formats={formats} support={support.data} onChange={setSpec} />
+              <p className="m-0 text-xs text-faint text-pretty">{t("The new file goes in this folder, next to the original, which stays as it is.")}</p>
+            </>
+          )}
+        </div>
         <KagoDialogActions>
-          <Button onClick={() => settle(null)}>{t("Cancel")}</Button>
-          <Button type="submit" variant="default" disabled={!canSubmit}>{t("Convert")}</Button>
+          <Button size="lg" onClick={() => settle(null)}>{t("Cancel")}</Button>
+          <Button size="lg" type="submit" variant="default" disabled={!canSubmit}>{t("Convert")}</Button>
         </KagoDialogActions>
       </form>
     </KagoDialog>

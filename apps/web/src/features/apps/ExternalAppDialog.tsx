@@ -166,113 +166,115 @@ function AppForm({ app, isAdmin }: { app: ExternalApp | null; isAdmin: boolean }
           : t("Suggested from Dashboard Icons and selfh.st Icons. A PNG, JPEG, WebP or SVG picture up to 1 MB can be uploaded instead.");
 
   return (
-    <form className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pt-3" onSubmit={submit}>
-      <Field label={t("Name")}>
-        <Input autoFocus value={name} maxLength={80} placeholder="Jellyfin" onChange={(event) => setName(event.target.value)} />
-      </Field>
-      <Field label={t("Address##of a web page")}>
-        <Input value={url} maxLength={2048} inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="http://nas.local:8096" onChange={(event) => setUrl(event.target.value)} onBlur={takeSignInOutOfAddress} />
-      </Field>
-      <div className="flex flex-col gap-1">
-        <FieldGroup label={t("Opens in")}>
-          <KagoChoice
-            label={t("Opens in")}
-            value={embed ? "window" : "tab"}
-            onChange={(value) => setEmbed(value === "window")}
-            options={[
-              { value: "tab", label: t("A new tab"), description: t("Works with every service"), icon: <ExternalLink /> },
-              { value: "window", label: t("A window in Kago"), description: t("The service has to allow it"), icon: <AppWindow /> }
-            ]}
-          />
-        </FieldGroup>
-        {/* Whether a service lets itself be framed is the service's to say. What it says is told here, before a blank window does. */}
-        {!embed ? null : mixed ? (
-          <span className="text-xs text-warning">{t("Kago is served over HTTPS and this address is not, so the browser refuses to show it inside Kago. Use an https:// address, or a new tab.")}</span>
-        ) : verdict === "blocked" ? (
-          <span className="text-xs text-warning">{t("This service is set up to refuse being shown inside another page, so the window would stay blank. Use a new tab, or change the service’s own settings (X-Frame-Options, frame-ancestors).")}</span>
-        ) : verdict === "allowed" ? (
-          <span className="text-xs text-faint">{t("This service allows being shown inside another page. Some still can’t keep you signed in there; if that happens, switch back to a new tab.")}</span>
-        ) : verdict === "unknown" ? (
-          <span className="text-xs text-faint">{t("The server couldn’t reach this address to check whether it allows being shown inside another page. If the window stays blank, switch back to a new tab.")}</span>
-        ) : (
-          <span className="text-xs text-faint">{address ? t("Checking whether this service allows being shown inside another page…") : t("This may not work: many services refuse to be shown inside another page, and some can’t keep you signed in there. If the window stays blank, switch back to a new tab.")}</span>
-        )}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-muted">{t("Icon")}</span>
-        <div className="flex items-start gap-3">
-          <ExternalAppIcon name={name} icon={preview} className="size-14" />
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            {found?.items.length ? (
-              <div className="-m-1 flex flex-wrap">
-                {found.items.map((item) => {
-                  const selected = choice.kind === "library" && choice.icon.source === item.source && choice.icon.name === item.name;
-                  return (
-                    <KagoTooltip key={`${item.source}/${item.name}`} label={`${item.label} · ${libraries[item.source] ?? item.source}`}>
-                      <button
-                        type="button"
-                        aria-label={item.label}
-                        aria-pressed={selected}
-                        className={cn("rounded-lg p-1.5 outline-none hover:bg-hover focus-ring", selected && "kago-pressed hover:bg-transparent")}
-                        onClick={() => choose({ kind: "library", icon: item })}
-                      >
-                        <ExternalAppIcon name={item.label} icon={libraryIconUrl(item.source, item.name)} className="size-9" />
-                      </button>
-                    </KagoTooltip>
-                  );
-                })}
-              </div>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => fileInput.current?.click()}><Upload />{t("Upload a picture…")}</Button>
-              {preview ? <Button onClick={() => choose({ kind: "none" })}>{t("Use the default icon")}</Button> : null}
-            </div>
-            <input
-              ref={fileInput}
-              type="file"
-              hidden
-              accept="image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg"
-              onChange={(event) => {
-                chooseFile(event.target.files?.[0]);
-                // The same picture can be picked again after another was tried.
-                event.target.value = "";
-              }}
+    <form className="flex min-h-0 flex-col" onSubmit={submit}>
+      <div className="flex min-h-0 flex-col gap-3 overflow-y-auto p-4 pt-3">
+        <Field label={t("Name")}>
+          <Input autoFocus value={name} maxLength={80} placeholder="Jellyfin" onChange={(event) => setName(event.target.value)} />
+        </Field>
+        <Field label={t("Address##of a web page")}>
+          <Input value={url} maxLength={2048} inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="http://nas.local:8096" onChange={(event) => setUrl(event.target.value)} onBlur={takeSignInOutOfAddress} />
+        </Field>
+        <div className="flex flex-col gap-1">
+          <FieldGroup label={t("Opens in")}>
+            <KagoChoice
+              label={t("Opens in")}
+              value={embed ? "window" : "tab"}
+              onChange={(value) => setEmbed(value === "window")}
+              options={[
+                { value: "tab", label: t("A new tab"), description: t("Works with every service"), icon: <ExternalLink /> },
+                { value: "window", label: t("A window in Kago"), description: t("The service has to allow it"), icon: <AppWindow /> }
+              ]}
             />
-          </div>
+          </FieldGroup>
+          {/* Whether a service lets itself be framed is the service's to say. What it says is told here, before a blank window does. */}
+          {!embed ? null : mixed ? (
+            <span className="text-xs text-warning">{t("Kago is served over HTTPS and this address is not, so the browser refuses to show it inside Kago. Use an https:// address, or a new tab.")}</span>
+          ) : verdict === "blocked" ? (
+            <span className="text-xs text-warning">{t("This service is set up to refuse being shown inside another page, so the window would stay blank. Use a new tab, or change the service’s own settings (X-Frame-Options, frame-ancestors).")}</span>
+          ) : verdict === "allowed" ? (
+            <span className="text-xs text-faint">{t("This service allows being shown inside another page. Some still can’t keep you signed in there; if that happens, switch back to a new tab.")}</span>
+          ) : verdict === "unknown" ? (
+            <span className="text-xs text-faint">{t("The server couldn’t reach this address to check whether it allows being shown inside another page. If the window stays blank, switch back to a new tab.")}</span>
+          ) : (
+            <span className="text-xs text-faint">{address ? t("Checking whether this service allows being shown inside another page…") : t("This may not work: many services refuse to be shown inside another page, and some can’t keep you signed in there. If the window stays blank, switch back to a new tab.")}</span>
+          )}
         </div>
-        <span className="text-xs text-faint">{hint}</span>
-      </div>
-      {isAdmin ? <Checkbox label={t("Show on everyone’s desktop")} checked={shared} onChange={(event) => setShared(event.target.checked)} /> : null}
-      {/* What few shortcuts need, and should be thought about twice before it is used, is kept folded away. */}
-      <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          aria-expanded={advanced}
-          className="flex items-center gap-1 self-start rounded-md text-xs font-medium text-muted outline-none hover:text-ink focus-ring"
-          onClick={() => setAdvanced((open) => !open)}
-        >
-          <ChevronRight className={cn("size-3.5", advanced && "rotate-90")} />
-          {t("Advanced options")}
-        </button>
-        {advanced ? (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs font-medium text-muted">{t("Sign-in (HTTP Basic), if the service asks for one")}</span>
-            <div className="grid grid-cols-2 gap-3">
-              <Input aria-label={t("Username")} value={authUser} maxLength={255} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={t("Username")} onChange={(event) => setAuthUser(event.target.value)} />
-              <KagoPasswordInput aria-label={t("Password")} value={authPassword} maxLength={1024} autoComplete="new-password" disabled={!authUser.trim()} placeholder={hadAuth && authUser.trim() ? t("Unchanged") : t("Password")} onChange={(event) => setAuthPassword(event.target.value)} />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted">{t("Icon")}</span>
+          <div className="flex items-start gap-3">
+            <ExternalAppIcon name={name} icon={preview} className="size-14" />
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              {found?.items.length ? (
+                <div className="-m-1 flex flex-wrap">
+                  {found.items.map((item) => {
+                    const selected = choice.kind === "library" && choice.icon.source === item.source && choice.icon.name === item.name;
+                    return (
+                      <KagoTooltip key={`${item.source}/${item.name}`} label={`${item.label} · ${libraries[item.source] ?? item.source}`}>
+                        <button
+                          type="button"
+                          aria-label={item.label}
+                          aria-pressed={selected}
+                          className={cn("rounded-lg p-1.5 outline-none hover:bg-hover focus-ring", selected && "kago-pressed hover:bg-transparent")}
+                          onClick={() => choose({ kind: "library", icon: item })}
+                        >
+                          <ExternalAppIcon name={item.label} icon={libraryIconUrl(item.source, item.name)} className="size-9" />
+                        </button>
+                      </KagoTooltip>
+                    );
+                  })}
+                </div>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => fileInput.current?.click()}><Upload />{t("Upload a picture…")}</Button>
+                {preview ? <Button onClick={() => choose({ kind: "none" })}>{t("Use the default icon")}</Button> : null}
+              </div>
+              <input
+                ref={fileInput}
+                type="file"
+                hidden
+                accept="image/png,image/jpeg,image/webp,image/svg+xml,.png,.jpg,.jpeg,.webp,.svg"
+                onChange={(event) => {
+                  chooseFile(event.target.files?.[0]);
+                  // The same picture can be picked again after another was tried.
+                  event.target.value = "";
+                }}
+              />
             </div>
-            <span className="flex gap-1.5 text-xs text-warning">
-              <TriangleAlert className="mt-px size-3.5 shrink-0" />
-              {t("Keeping a sign-in here is a risk. The password is handed to the browser each time the shortcut is opened, so whoever can use the shortcut can find it out, and over http:// it crosses the network unencrypted. Use an account made for this, not one that matters.")}
-            </span>
-            {authUser.trim() && shared ? <span className="text-xs text-warning">{t("Everyone opens this shortcut signed in as this account, and anyone of them could find the password out.")}</span> : null}
-            {authUser.trim() && embed ? <span className="text-xs text-faint">{t("Browsers take no sign-in into a page shown inside another, so in a window of Kago’s the browser asks for it itself.")}</span> : null}
           </div>
-        ) : null}
+          <span className="text-xs text-faint">{hint}</span>
+        </div>
+        {isAdmin ? <Checkbox label={t("Show on everyone’s desktop")} checked={shared} onChange={(event) => setShared(event.target.checked)} /> : null}
+        {/* What few shortcuts need, and should be thought about twice before it is used, is kept folded away. */}
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            aria-expanded={advanced}
+            className="flex items-center gap-1 self-start rounded-md text-xs font-medium text-muted outline-none hover:text-ink focus-ring"
+            onClick={() => setAdvanced((open) => !open)}
+          >
+            <ChevronRight className={cn("size-3.5", advanced && "rotate-90")} />
+            {t("Advanced options")}
+          </button>
+          {advanced ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-medium text-muted">{t("Sign-in (HTTP Basic), if the service asks for one")}</span>
+              <div className="grid grid-cols-2 gap-3">
+                <Input aria-label={t("Username")} value={authUser} maxLength={255} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={t("Username")} onChange={(event) => setAuthUser(event.target.value)} />
+                <KagoPasswordInput aria-label={t("Password")} value={authPassword} maxLength={1024} autoComplete="new-password" disabled={!authUser.trim()} placeholder={hadAuth && authUser.trim() ? t("Unchanged") : t("Password")} onChange={(event) => setAuthPassword(event.target.value)} />
+              </div>
+              <span className="flex gap-1.5 text-xs text-warning">
+                <TriangleAlert className="mt-px size-3.5 shrink-0" />
+                {t("Keeping a sign-in here is a risk. The password is handed to the browser each time the shortcut is opened, so whoever can use the shortcut can find it out, and over http:// it crosses the network unencrypted. Use an account made for this, not one that matters.")}
+              </span>
+              {authUser.trim() && shared ? <span className="text-xs text-warning">{t("Everyone opens this shortcut signed in as this account, and anyone of them could find the password out.")}</span> : null}
+              {authUser.trim() && embed ? <span className="text-xs text-faint">{t("Browsers take no sign-in into a page shown inside another, so in a window of Kago’s the browser asks for it itself.")}</span> : null}
+            </div>
+          ) : null}
+        </div>
       </div>
       <KagoDialogActions>
-        <Button onClick={close}>{t("Cancel")}</Button>
-        <Button type="submit" variant="default" disabled={!canSubmit}>{app ? t("Save") : t("Add app")}</Button>
+        <Button size="lg" onClick={close}>{t("Cancel")}</Button>
+        <Button size="lg" type="submit" variant="default" disabled={!canSubmit}>{app ? t("Save") : t("Add app")}</Button>
       </KagoDialogActions>
     </form>
   );

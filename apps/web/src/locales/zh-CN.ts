@@ -1258,7 +1258,6 @@ export const zhCN: Dictionary = {
   "Copy files with other extensions to the destination as they are": "其他扩展名的文件原样复制到目的地",
   "Copy the destination’s folder structure into the input folder now (folders only, no files)": "现在就把目的地的文件夹结构复制到输入文件夹（只有文件夹，不含文件）",
   "Convert {count} item | Convert {count} items": "转换 {count} 个项目",
-  "Convert “{name}”": "转换“{name}”",
   "The server has no ffmpeg, so it can’t convert anything.": "服务器没有 ffmpeg，无法转换。",
   "The new file goes in this folder, next to the original, which stays as it is.": "新文件会放在这个文件夹，原始文件保持不变。",
   "Convert": "转换",

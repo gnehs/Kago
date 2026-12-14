@@ -117,33 +117,35 @@ function Picker({ roots, initial, writable, files, onCancel, onChoose }: { roots
   };
 
   return (
-    <div className="flex min-h-0 flex-col gap-3 p-4 pt-2">
-      <div role="tree" aria-label={t("Folders")} className="kago-well h-[min(22rem,50vh)] overflow-y-auto overscroll-contain rounded-md p-1">
-        {offered.length === 0 ? <p className="m-0 p-3 text-muted">{t("There is no location to choose a folder in.")}</p> : null}
-        {offered.map((item) => <Node key={item.id} tree={tree} entry={folderOf({ rootSlug: item.slug, path: "/" }, item.name)} depth={0} root={item} />)}
+    <div className="flex min-h-0 flex-col">
+      <div className="flex min-h-0 flex-col gap-3 p-4 pt-2">
+        <div role="tree" aria-label={t("Folders")} className="kago-well h-[min(22rem,50vh)] overflow-y-auto overscroll-contain rounded-md p-1">
+          {offered.length === 0 ? <p className="m-0 p-3 text-muted">{t("There is no location to choose a folder in.")}</p> : null}
+          {offered.map((item) => <Node key={item.id} tree={tree} entry={folderOf({ rootSlug: item.slug, path: "/" }, item.name)} depth={0} root={item} />)}
+        </div>
+        {naming === null ? (
+          <p className="m-0 flex min-w-0 items-center gap-2 text-xs text-muted">
+            <span className="min-w-0 flex-1 truncate text-left [direction:rtl]"><bdi>{root ? displayPath(root.name, selected.path) : ""}</bdi></span>
+          </p>
+        ) : (
+          <form
+            className="flex gap-2"
+            onSubmit={(event) => {
+              // The picker stands inside another form, which is not what Return is for here.
+              event.preventDefault();
+              event.stopPropagation();
+              void createFolder();
+            }}
+          >
+            <Input autoFocus aria-label={t("New folder")} placeholder={t("untitled folder")} value={naming} onChange={(event) => setNaming(event.target.value)} onKeyDown={(event) => event.key === "Escape" && (event.stopPropagation(), setNaming(null))} />
+            <Button type="submit" disabled={!naming.trim() || creating}>{creating ? <KagoSpinner className="text-inherit" /> : null}{t("Create")}</Button>
+          </form>
+        )}
       </div>
-      {naming === null ? (
-        <p className="m-0 flex min-w-0 items-center gap-2 text-xs text-muted">
-          <span className="min-w-0 flex-1 truncate text-left [direction:rtl]"><bdi>{root ? displayPath(root.name, selected.path) : ""}</bdi></span>
-        </p>
-      ) : (
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            // The picker stands inside another form, which is not what Return is for here.
-            event.preventDefault();
-            event.stopPropagation();
-            void createFolder();
-          }}
-        >
-          <Input autoFocus aria-label={t("New folder")} placeholder={t("untitled folder")} value={naming} onChange={(event) => setNaming(event.target.value)} onKeyDown={(event) => event.key === "Escape" && (event.stopPropagation(), setNaming(null))} />
-          <Button type="submit" disabled={!naming.trim() || creating}>{creating ? <KagoSpinner className="text-inherit" /> : null}{t("Create")}</Button>
-        </form>
-      )}
       <KagoDialogActions>
-        <Button className="mr-auto" disabled={!root || Boolean(root.readonly) || selected.kind === "file" || naming !== null} onClick={() => setNaming("")}><FolderPlus />{t("New folder")}</Button>
-        <Button onClick={onCancel}>{t("Cancel")}</Button>
-        <Button variant="default" disabled={!root} onClick={() => onChoose(selected)}>{t("Choose")}</Button>
+        <Button size="lg" className="mr-auto" disabled={!root || Boolean(root.readonly) || selected.kind === "file" || naming !== null} onClick={() => setNaming("")}><FolderPlus />{t("New folder")}</Button>
+        <Button size="lg" onClick={onCancel}>{t("Cancel")}</Button>
+        <Button size="lg" variant="default" disabled={!root} onClick={() => onChoose(selected)}>{t("Choose")}</Button>
       </KagoDialogActions>
     </div>
   );

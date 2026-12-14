@@ -57,27 +57,28 @@ function Picker({ group, onClose }: { group: Group; onClose: () => void }) {
   }
 
   return (
-    <form className="flex min-h-0 flex-col gap-3 p-4 pt-3" onSubmit={add}>
-      {everyone.length > 0 ? <KagoSearchField label={t("Search users")} value={query} onChange={setQuery} /> : null}
-      <div className="flex h-64 min-h-0 flex-col overflow-y-auto rounded-md border border-line bg-elevated p-1">
-        {users.isLoading ? <KagoLoading /> : null}
-        {users.data && everyone.length === 0 ? <KagoEmptyState className="flex-1 py-4" icon={<UsersRound />} title={t("Everyone is in this group already")} /> : null}
-        {everyone.length > 0 && found.length === 0 ? <KagoEmptyState className="flex-1 py-4" icon={<Search />} title={t("No users match “{query}”", { query: query.trim() })} /> : null}
-        {found.map((user) => (
-          <label key={user.id} className="flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-2 hover:bg-hover">
-            <input type="checkbox" className="kago-checkbox" checked={chosen.includes(user.id)} onChange={() => toggle(user.id)} />
-            <KagoAvatar name={personName(user)} picture={avatarUrl(user.id, user.avatar_at)} className={cn("size-6 text-[11px]", user.disabled && "text-faint")} />
-            <span className="flex min-w-0 flex-1 flex-col leading-tight">
-              <span className={cn("truncate", user.disabled ? "text-muted" : "font-medium")}>{personName(user)}</span>
-              <span className="truncate text-xs text-muted">{user.disabled ? `${t("Disabled")} · ${user.email}` : user.email}</span>
-            </span>
-          </label>
-        ))}
+    <form className="flex min-h-0 flex-col" onSubmit={add}>
+      <div className="flex min-h-0 flex-col gap-3 p-4 pt-3">
+        {everyone.length > 0 ? <KagoSearchField label={t("Search users")} value={query} onChange={setQuery} /> : null}
+        <div className="flex h-64 min-h-0 flex-col overflow-y-auto rounded-md border border-line bg-elevated p-1">
+          {users.isLoading ? <KagoLoading /> : null}
+          {users.data && everyone.length === 0 ? <KagoEmptyState className="flex-1 py-4" icon={<UsersRound />} title={t("Everyone is in this group already")} /> : null}
+          {everyone.length > 0 && found.length === 0 ? <KagoEmptyState className="flex-1 py-4" icon={<Search />} title={t("No users match “{query}”", { query: query.trim() })} /> : null}
+          {found.map((user) => (
+            <label key={user.id} className="flex h-9 shrink-0 items-center gap-2.5 rounded-sm px-2 hover:bg-hover">
+              <input type="checkbox" className="kago-checkbox" checked={chosen.includes(user.id)} onChange={() => toggle(user.id)} />
+              <KagoAvatar name={personName(user)} picture={avatarUrl(user.id, user.avatar_at)} className={cn("size-6 text-[11px]", user.disabled && "text-faint")} />
+              <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                <span className={cn("truncate", user.disabled ? "text-muted" : "font-medium")}>{personName(user)}</span>
+                <span className="truncate text-xs text-muted">{user.disabled ? `${t("Disabled")} · ${user.email}` : user.email}</span>
+              </span>
+            </label>
+          ))}
+        </div>
       </div>
-      <KagoDialogActions>
-        <span role="status" className="mr-auto flex min-w-0 items-center text-xs text-muted">{ticked.length > 0 ? t("{count} chosen", { count: ticked.length }) : t("Tick who to add")}</span>
-        <Button onClick={onClose}>{t("Cancel")}</Button>
-        <Button type="submit" variant="default" disabled={ticked.length === 0 || busy}>{busy ? <KagoSpinner className="text-inherit" /> : null}{ticked.length > 0 ? t("Add {count} member | Add {count} members", { count: ticked.length }) : t("Add")}</Button>
+      <KagoDialogActions note={ticked.length > 0 ? t("{count} chosen", { count: ticked.length }) : t("Tick who to add")}>
+        <Button size="lg" onClick={onClose}>{t("Cancel")}</Button>
+        <Button size="lg" type="submit" variant="default" disabled={ticked.length === 0 || busy}>{busy ? <KagoSpinner className="text-inherit" /> : null}{ticked.length > 0 ? t("Add {count} member | Add {count} members", { count: ticked.length }) : t("Add")}</Button>
       </KagoDialogActions>
     </form>
   );

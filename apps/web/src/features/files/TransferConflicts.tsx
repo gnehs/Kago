@@ -4,7 +4,7 @@ import { Combine, CopyPlus, Replace, SkipForward } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
 import { api } from "@/api/client";
 import { KagoChoice } from "@/components/kago/choice";
-import { KagoDialog } from "@/components/kago/dialog";
+import { KagoDialog, KagoDialogActions } from "@/components/kago/dialog";
 import { FileTile } from "@/components/kago/file-icon";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Select } from "@/components/ui/input";
@@ -167,12 +167,12 @@ function ConflictDialog({ scope, onGone }: { scope: string; onGone: () => void }
             <Checkbox label={t("Do the same for the other {count} item | Do the same for the other {count} items", { count: remaining })} checked={all} onChange={(event) => setAll(event.target.checked)} />
           ) : null}
         </div>
-        <footer className="grid shrink-0 grid-cols-2 gap-2 rounded-b-lg border-t border-line bg-elevated p-3">
+        <KagoDialogActions layout="equal">
           <Button size="lg" onClick={() => settle(scope, null)}>{t("Cancel")}</Button>
           <Button size="lg" type="submit" variant={choice === "replace" || (choice === "merge" && inside === "replace") ? "destructive-primary" : "default"} autoFocus>
             {t("Continue")}
           </Button>
-        </footer>
+        </KagoDialogActions>
       </form>
     </KagoDialog>
   );

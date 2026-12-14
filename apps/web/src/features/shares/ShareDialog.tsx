@@ -98,54 +98,54 @@ function ShareDialogBody({ roots, initial, onClose }: { roots: Root[]; initial: 
   }
 
   return (
-    <form className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4 pt-3" onSubmit={submit}>
-      <FieldGroup label={t("What to share")}>
-        <div className="kago-card flex items-center gap-2.5 rounded-md border border-line py-2 pr-2 pl-2.5">
-          {item ? (
-            <>
-              <FileTile item={item} className="size-8" />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate font-medium">{item.name || root?.name}</span>
-                <span className="truncate text-xs text-muted">{item.path === "/" ? t("Whole location") : displayPath(root?.name ?? item.rootSlug, parentPath(item.path))}</span>
-              </div>
-            </>
-          ) : (
-            <span className="min-w-0 flex-1 text-muted">{t("A file or a folder")}</span>
-          )}
-          <Button onClick={() => setPicking(true)}>{item ? t("Change…") : t("Choose…")}</Button>
-        </div>
-        <ItemPickerDialog open={picking} onClose={() => setPicking(false)} title={t("What to share")} roots={roots} value={item ?? { rootSlug: (roots.find((entry) => !entry.readonly) ?? roots[0])?.slug ?? "", path: "/" }} onChoose={setItem} />
-      </FieldGroup>
+    <form className="flex min-h-0 flex-col" onSubmit={submit}>
+      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-4 pt-3">
+        <FieldGroup label={t("What to share")}>
+          <div className="kago-card flex items-center gap-2.5 rounded-md border border-line py-2 pr-2 pl-2.5">
+            {item ? (
+              <>
+                <FileTile item={item} className="size-8" />
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate font-medium">{item.name || root?.name}</span>
+                  <span className="truncate text-xs text-muted">{item.path === "/" ? t("Whole location") : displayPath(root?.name ?? item.rootSlug, parentPath(item.path))}</span>
+                </div>
+              </>
+            ) : (
+              <span className="min-w-0 flex-1 text-muted">{t("A file or a folder")}</span>
+            )}
+            <Button onClick={() => setPicking(true)}>{item ? t("Change…") : t("Choose…")}</Button>
+          </div>
+          <ItemPickerDialog open={picking} onClose={() => setPicking(false)} title={t("What to share")} roots={roots} value={item ?? { rootSlug: (roots.find((entry) => !entry.readonly) ?? roots[0])?.slug ?? "", path: "/" }} onChoose={setItem} />
+        </FieldGroup>
 
-      <FieldGroup label={t("They can")}>
-        <KagoChoice
-          label={t("They can")}
-          value={mode}
-          onChange={setMode}
-          options={shareModes.map((entry) => ({ value: entry.value, label: entry.label, description: modeDescription(entry.value, item?.kind ?? null), icon: modeIcons[entry.value] }))}
-        />
-        {problem && mismatch[problem] ? <p role="alert" className="m-0 mt-1 text-xs text-warning">{mismatch[problem]!()}</p> : null}
-      </FieldGroup>
+        <FieldGroup label={t("They can")}>
+          <KagoChoice
+            label={t("They can")}
+            value={mode}
+            onChange={setMode}
+            options={shareModes.map((entry) => ({ value: entry.value, label: entry.label, description: modeDescription(entry.value, item?.kind ?? null), icon: modeIcons[entry.value] }))}
+          />
+          {problem && mismatch[problem] ? <p role="alert" className="m-0 mt-1 text-xs text-warning">{mismatch[problem]!()}</p> : null}
+        </FieldGroup>
 
-      <FieldGroup label={t("Valid for")}>
-        <ExpiryField value={validity} onChange={setValidity} />
-      </FieldGroup>
+        <FieldGroup label={t("Valid for")}>
+          <ExpiryField value={validity} onChange={setValidity} />
+        </FieldGroup>
 
-      <div className="flex flex-col">
-        <KagoSwitch label={t("Require a password")} checked={passwordOn} onChange={setPasswordOn}>
-          <KagoPasswordInput aria-label={t("Password")} autoFocus autoComplete="new-password" className="w-44" value={password} onChange={(event) => setPassword(event.target.value)} />
-        </KagoSwitch>
-        {dropBox ? null : (
-          <KagoSwitch label={folder ? t("Limit visitors") : t("Limit downloads")} checked={limitOn} onChange={setLimitOn}>
-            <Input type="number" min="1" step="1" aria-label={folder ? t("Visitor limit") : t("Download limit")} className="w-24" value={limit} onChange={(event) => setLimit(event.target.value)} />
+        <div className="flex flex-col">
+          <KagoSwitch label={t("Require a password")} checked={passwordOn} onChange={setPasswordOn}>
+            <KagoPasswordInput aria-label={t("Password")} autoFocus autoComplete="new-password" className="w-44" value={password} onChange={(event) => setPassword(event.target.value)} />
           </KagoSwitch>
-        )}
+          {dropBox ? null : (
+            <KagoSwitch label={folder ? t("Limit visitors") : t("Limit downloads")} checked={limitOn} onChange={setLimitOn}>
+              <Input type="number" min="1" step="1" aria-label={folder ? t("Visitor limit") : t("Download limit")} className="w-24" value={limit} onChange={(event) => setLimit(event.target.value)} />
+            </KagoSwitch>
+          )}
+        </div>
       </div>
-
-      <KagoDialogActions>
-        {problem ? <span role="status" className="mr-auto flex min-w-0 items-center text-xs text-muted">{reasons[problem]()}</span> : null}
-        <Button onClick={onClose}>{t("Cancel")}</Button>
-        <Button type="submit" variant="default" disabled={Boolean(problem) || busy}>{busy ? <KagoSpinner className="text-inherit" /> : null}{t("Create and copy link")}</Button>
+      <KagoDialogActions note={problem ? reasons[problem]() : undefined}>
+        <Button size="lg" onClick={onClose}>{t("Cancel")}</Button>
+        <Button size="lg" type="submit" variant="default" disabled={Boolean(problem) || busy}>{busy ? <KagoSpinner className="text-inherit" /> : null}{t("Create and copy link")}</Button>
       </KagoDialogActions>
     </form>
   );

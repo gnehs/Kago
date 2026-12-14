@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useSetupStatus } from "@/api/hooks";
 import { FormError } from "@/components/kago/auth-card";
-import { KagoDialog } from "@/components/kago/dialog";
+import { KagoDialog, KagoDialogActions } from "@/components/kago/dialog";
 import { KagoSpinner } from "@/components/kago/empty-state";
 import { KagoPasswordInput } from "@/components/kago/password-input";
 import { Button } from "@/components/ui/button";
@@ -54,13 +54,13 @@ export function SessionEnded({ open, user }: { open: boolean; user: Actor }) {
             <Button variant="outline" onClick={() => location.assign(ssoStartUrl())}>{ssoLabel(sso)}</Button>
           ) : null}
         </div>
-        <footer className="grid shrink-0 grid-cols-2 gap-2 rounded-b-lg border-t border-line bg-elevated p-3">
+        <KagoDialogActions layout="equal">
           <Button size="lg" onClick={() => location.assign("/login?local=1")}>{t("Use another account")}</Button>
           <Button size="lg" type="submit" variant="default" disabled={busy || !password}>
             {busy ? <KagoSpinner className="text-inherit" /> : null}
             {t("Sign in")}
           </Button>
-        </footer>
+        </KagoDialogActions>
       </form>
     </KagoDialog>
   );

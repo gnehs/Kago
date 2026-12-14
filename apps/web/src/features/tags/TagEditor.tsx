@@ -66,49 +66,51 @@ function TagForm({ tag, taken, onSave, onClose }: { tag: ListedTag | null; /** T
   }
 
   return (
-    <form className="flex flex-col gap-4 p-4 pt-3" onSubmit={submit}>
-      <Field label={t("Name")} hint={clash ? t("You already have a tag with this name") : undefined}>
-        <Input autoFocus maxLength={255} placeholder={colorName} value={name} onChange={(event) => setName(event.target.value)} />
-      </Field>
-      <FieldGroup label={t("Color##of a tag")}>
-        <div className="flex items-center gap-2.5 py-1 pl-0.5" role="radiogroup" aria-label={t("Color##of a tag")}>
-          <button type="button" role="radio" aria-checked={color === null} aria-label={t("No color")} title={t("No color")} className={cn(choice, color === null && "outline-ink")} onClick={() => setColor(null)} />
-          {colors.map((item) => (
-            <button
-              key={item.color}
-              type="button"
-              role="radio"
-              aria-checked={color === item.color}
-              aria-label={item.name}
-              title={item.name}
-              data-color={item.color}
-              className={cn(choice, color === item.color && "outline-ink")}
-              onClick={() => setColor(item.color)}
-            />
-          ))}
-        </div>
-      </FieldGroup>
-      <FieldGroup label={t("Shape")} hint={t("Told apart by shape, a tag needs no telling colors apart. Each color has a shape of its own until you pick another.")}>
-        <div className="flex items-center gap-2.5 py-1 pl-0.5" role="radiogroup" aria-label={t("Shape")}>
-          {shapes.map((item) => (
-            <button
-              key={item.shape}
-              type="button"
-              role="radio"
-              aria-checked={shown === item.shape}
-              aria-label={item.name}
-              title={item.name}
-              data-color={color ?? undefined}
-              data-shape={item.shape}
-              className={cn(choice, shown === item.shape && "outline-ink")}
-              onClick={() => setShape(item.shape)}
-            />
-          ))}
-        </div>
-      </FieldGroup>
+    <form className="flex min-h-0 flex-col" onSubmit={submit}>
+      <div className="flex min-h-0 flex-col gap-4 p-4 pt-3">
+        <Field label={t("Name")} hint={clash ? t("You already have a tag with this name") : undefined}>
+          <Input autoFocus maxLength={255} placeholder={colorName} value={name} onChange={(event) => setName(event.target.value)} />
+        </Field>
+        <FieldGroup label={t("Color##of a tag")}>
+          <div className="flex items-center gap-2.5 py-1 pl-0.5" role="radiogroup" aria-label={t("Color##of a tag")}>
+            <button type="button" role="radio" aria-checked={color === null} aria-label={t("No color")} title={t("No color")} className={cn(choice, color === null && "outline-ink")} onClick={() => setColor(null)} />
+            {colors.map((item) => (
+              <button
+                key={item.color}
+                type="button"
+                role="radio"
+                aria-checked={color === item.color}
+                aria-label={item.name}
+                title={item.name}
+                data-color={item.color}
+                className={cn(choice, color === item.color && "outline-ink")}
+                onClick={() => setColor(item.color)}
+              />
+            ))}
+          </div>
+        </FieldGroup>
+        <FieldGroup label={t("Shape")} hint={t("Told apart by shape, a tag needs no telling colors apart. Each color has a shape of its own until you pick another.")}>
+          <div className="flex items-center gap-2.5 py-1 pl-0.5" role="radiogroup" aria-label={t("Shape")}>
+            {shapes.map((item) => (
+              <button
+                key={item.shape}
+                type="button"
+                role="radio"
+                aria-checked={shown === item.shape}
+                aria-label={item.name}
+                title={item.name}
+                data-color={color ?? undefined}
+                data-shape={item.shape}
+                className={cn(choice, shown === item.shape && "outline-ink")}
+                onClick={() => setShape(item.shape)}
+              />
+            ))}
+          </div>
+        </FieldGroup>
+      </div>
       <KagoDialogActions>
-        <Button type="button" onClick={onClose}>{t("Cancel")}</Button>
-        <Button type="submit" variant="default" disabled={!newName || clash}>{tag ? t("Save") : t("Add")}</Button>
+        <Button size="lg" type="button" onClick={onClose}>{t("Cancel")}</Button>
+        <Button size="lg" type="submit" variant="default" disabled={!newName || clash}>{tag ? t("Save") : t("Add")}</Button>
       </KagoDialogActions>
     </form>
   );

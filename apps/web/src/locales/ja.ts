@@ -1258,7 +1258,6 @@ export const ja: Dictionary = {
   "Copy files with other extensions to the destination as they are": "ほかの拡張子のファイルをそのまま保存先にコピーする",
   "Copy the destination’s folder structure into the input folder now (folders only, no files)": "保存先のフォルダ構造をいま入力フォルダにコピーする（フォルダのみ、ファイルなし）",
   "Convert {count} item | Convert {count} items": "{count} 項目を変換",
-  "Convert “{name}”": "“{name}”を変換",
   "The server has no ffmpeg, so it can’t convert anything.": "サーバーに ffmpeg がないため、変換できません。",
   "The new file goes in this folder, next to the original, which stays as it is.": "新しいファイルはこのフォルダに、元のファイルの隣に作られます。元のファイルはそのままです。",
   "Convert": "変換",
