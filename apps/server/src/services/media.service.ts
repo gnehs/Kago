@@ -136,6 +136,8 @@ export class MediaService {
   private readonly storyboards: Storyboards;
   readonly transcoder: Transcoder;
   private readonly ticker: NodeJS.Timeout;
+  /** Set once the server closes: detection still under way then must not read the settings from a closed database. */
+  private stopped = false;
 
   /** `device` says which device is chosen now; it is asked again each time the encoder is looked for. */
   constructor(appDataDir: string, private readonly device: () => DeviceChoice = () => "auto") {
@@ -145,7 +147,9 @@ export class MediaService {
     this.transcoder = new Transcoder(appDataDir, this.ffmpeg, this.storyboards, () => ({ accel: this.accel, tonemap: this.tonemap }));
     this.available = Promise.all([execFileAsync(this.ffmpeg, ["-version"]), execFileAsync(this.ffprobe, ["-version"])]).then(
       async () => {
+        if (this.stopped) return false;
         await this.detectEncoding();
+        if (this.stopped) return false;
         [this.tonemap, this.opus] = await Promise.all([this.detectTonemap(), this.detectOpus()]);
         if (!this.opus) logger.warn("this ffmpeg has no libopus encoder; music the browser cannot play will not be transcoded");
         this.logEncoding();
@@ -426,6 +430,7 @@ export class MediaService {
   }
 
   stop(): void {
+    this.stopped = true;
     clearInterval(this.ticker);
     this.storyboards.stop();
     this.transcoder.stop();
@@ -469,6 +474,7 @@ export class MediaService {
 
   /** The encoder in use and whether it makes HDR are swapped in together. */
   private async detectEncoding(): Promise<void> {
+    if (this.stopped) return;
     const accel = await this.detectAccel(this.device());
     const hdrOutput = await this.detectHdrOutput(accel);
     this.accel = accel;
