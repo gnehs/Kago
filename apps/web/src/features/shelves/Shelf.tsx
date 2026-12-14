@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "@/api/keys";
-import { Archive, ArrowDownToLine, ChevronDown, ChevronUp, Copy, Ellipsis, FolderInput, ListX, X } from "lucide-react";
+import { Archive, ArrowDownToLine, ChevronDown, ChevronUp, Copy, Ellipsis, FolderInput, Inbox, ListX, X } from "lucide-react";
 import { api, apiTask, thumbnailUrl } from "@/api/client";
 import { useFileList, useRoots, useShelves } from "@/api/hooks";
 import { KagoIconButton } from "@/components/kago/icon-button";
@@ -47,7 +47,11 @@ export function Shelf() {
   const draggingOut = useRef(false);
   const store = useWorkspaceStore.getState;
   const shelf = shelves.data?.[0];
-  const collapsed = Boolean(shelfState.collapsed);
+  // On a phone the shelf starts out as a button with its count, whatever another device left it as: opened, it covers a
+  // third of the screen. Opening it there lasts until the page is left, and is not saved for the devices that have room.
+  const [openOnPhone, setOpenOnPhone] = useState(false);
+  const collapsed = compact ? !openOnPhone : Boolean(shelfState.collapsed);
+  const setCollapsed = (value: boolean) => (compact ? setOpenOnPhone(!value) : store().updateShelf({ collapsed: value }));
   const itemCount = shelf?.items.length ?? 0;
 
   // The shelf stays out of the way until there is something to drop on it.
@@ -120,7 +124,14 @@ export function Shelf() {
   async function addDropped(event: React.DragEvent) {
     event.preventDefault();
     setDropActive(false);
-    const dropped = readDraggedFiles(event.dataTransfer);
+    // What is on the shelf already is not added again, and neither is what was dragged twice.
+    const held = new Set(items.map((item) => `${item.root_slug}\0${item.path}`));
+    const dropped = readDraggedFiles(event.dataTransfer).filter((item) => {
+      const key = `${item.rootSlug}\0${item.path}`;
+      if (held.has(key)) return false;
+      held.add(key);
+      return true;
+    });
     if (dropped.length === 0) return;
     await run(async () => {
       await Promise.all(dropped.map((item) => api(`/api/shelves/${shelfId}/items`, { method: "POST", body: JSON.stringify(item) })));
@@ -211,6 +222,15 @@ export function Shelf() {
           {t("Drag files here to hold them")}
           <span className={cn("mt-0.5 text-xs font-normal", dropActive ? "opacity-80" : "text-muted")}>{t("Only their location is kept; nothing is copied")}</span>
         </p>
+      ) : collapsed && compact ? (
+        <button
+          aria-label={t("Expand Shelf")}
+          className="flex h-9 items-center gap-1.5 rounded-lg px-3 tabular-nums outline-none focus-ring"
+          onClick={() => setCollapsed(false)}
+        >
+          <Inbox className="size-4" />
+          {itemCount}
+        </button>
       ) : collapsed ? (
         <div className="relative flex w-32 touch-none flex-col items-center px-2 pt-4 pb-1.5">
           <div className="absolute top-1 right-1">{menu}</div>
@@ -221,8 +241,8 @@ export function Shelf() {
             draggable
             aria-label={t("Expand Shelf")}
             className="relative flex size-20 items-center justify-center rounded-md outline-none focus-ring"
-            onClick={() => store().updateShelf({ collapsed: false })}
-            onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && store().updateShelf({ collapsed: false })}
+            onClick={() => setCollapsed(false)}
+            onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && setCollapsed(false)}
             onDragStart={(event) => dragOut(event, items)}
           >
             {items.slice(0, PILE.length).map((item, index) => (
@@ -231,7 +251,7 @@ export function Shelf() {
               </span>
             ))}
           </div>
-          <button className="mt-1 flex h-6 items-center gap-0.5 rounded-full pr-1.5 pl-2.5 text-xs text-muted kago-flat hover:text-ink" onClick={() => store().updateShelf({ collapsed: false })}>
+          <button className="mt-1 flex h-6 items-center gap-0.5 rounded-full pr-1.5 pl-2.5 text-xs text-muted kago-flat hover:text-ink" onClick={() => setCollapsed(false)}>
             {t("{count} item | {count} items", { count: itemCount })}
             <ChevronUp className="size-3.5" />
           </button>
@@ -242,7 +262,7 @@ export function Shelf() {
             <strong className="font-medium">{t("Shelf")}</strong>
             <span className="flex-1 text-faint tabular-nums">{itemCount}</span>
             {menu}
-            <KagoIconButton label={t("Collapse Shelf")} onClick={() => store().updateShelf({ collapsed: true })}>
+            <KagoIconButton label={t("Collapse Shelf")} onClick={() => setCollapsed(true)}>
               <ChevronDown />
             </KagoIconButton>
           </header>
