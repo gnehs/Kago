@@ -115,8 +115,8 @@ export class TaskQueue {
     type TaskRow = FileTask & { pace_fps: number | null; pace_height: number | null; job_id: string | null };
     const tasks =
       actor.role === "ADMIN"
-        ? rows<TaskRow>(this.db.prepare("SELECT * FROM tasks WHERE cleared = 0 ORDER BY created_at DESC LIMIT 200").all())
-        : rows<TaskRow>(this.db.prepare("SELECT * FROM tasks WHERE cleared = 0 AND created_by = ? ORDER BY created_at DESC LIMIT 200").all(actor.id));
+        ? rows<TaskRow>(this.db.prepare("SELECT * FROM tasks WHERE cleared = 0 ORDER BY created_at DESC, rowid DESC LIMIT 200").all())
+        : rows<TaskRow>(this.db.prepare("SELECT * FROM tasks WHERE cleared = 0 AND created_by = ? ORDER BY created_at DESC, rowid DESC LIMIT 200").all(actor.id));
     return tasks.map(({ pace_fps, pace_height, job_id, ...task }) =>
       task.status === "running" && pace_fps !== null ? { ...task, pace: { fps: pace_fps, height: pace_height } } : task
     );

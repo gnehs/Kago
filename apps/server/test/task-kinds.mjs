@@ -185,3 +185,11 @@ test("one that has to wait lets the next of its lane by, unless that one waits f
   assert.equal(nextToStart("removal", [copy, held, free]), free);
   assert.equal(nextToStart("removal", [copy, held, waiting("delete", ["/films/one.mkv"])]), null);
 });
+
+test("tasks made in the same second are listed newest first, the reverse of the order they start in", async (t) => {
+  const { db } = await fixture(t);
+  const tasks = new TaskQueue(db, { write() {} }, { publish() {} });
+  for (const id of ["task_a", "task_b", "task_c"]) db.prepare("INSERT INTO tasks (id, type, status, created_by, sources_json, created_at, updated_at) VALUES (?, 'copy', 'queued', 'user_admin', '[]', 1, 1)").run(id);
+  assert.equal(tasks.claimNext("files")?.id, "task_a");
+  assert.deepEqual(tasks.list({ id: "user_admin", role: "ADMIN" }).map((task) => task.id), ["task_c", "task_b", "task_a"]);
+});
