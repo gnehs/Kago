@@ -3,6 +3,7 @@ import { ContextMenu } from "@base-ui/react/context-menu";
 import { Menu } from "@base-ui/react/menu";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { KagoKbd } from "./kbd";
 import { KagoTooltip } from "./tooltip";
 
 /**
@@ -104,7 +105,14 @@ export function KagoMenuItem({ icon, shortcut, destructive, className, children,
     >
       {icon}
       {children}
-      {shortcut ? <kbd className="ml-auto pl-6 font-mono text-xs tracking-wide opacity-55 pointer-coarse:hidden">{shortcut}</kbd> : null}
+      {shortcut ? (
+        <span className="ml-auto flex gap-0.5 pl-6 pointer-coarse:hidden">
+          {/* One plate to a key, as in the hints of the quick open panel. On the chosen row, which is blue, the plate is only a rim and the key is white; on a row that cannot be used it is the row's own colour. */}
+          {Array.from(shortcut).map((key, index) => (
+            <KagoKbd key={index} className="in-data-[highlighted]:bg-none in-data-[highlighted]:text-white in-data-[highlighted]:shadow-[0_0_0_0.5px_color-mix(in_srgb,white_55%,var(--kago-selection))] in-data-[disabled]:text-[inherit]">{key}</KagoKbd>
+          ))}
+        </span>
+      ) : null}
     </ContextMenu.Item>
   );
 }
