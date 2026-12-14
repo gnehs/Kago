@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  * of a wide window. A list or a log is read across, so it is `wide` and uses what the window gives it.
  */
 export function Page({ title, description, search, actions, toolbar, wide, scrollRef, children }: { title?: string; description?: string; search?: ReactNode; actions?: ReactNode; toolbar?: ReactNode; wide?: boolean; scrollRef?: Ref<HTMLDivElement>; children: ReactNode }) {
-  const gutter = wide ? "px-4" : "mx-auto max-w-3xl px-5";
+  const gutter = wide ? "px-5" : "mx-auto max-w-3xl px-5";
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       {title || description || search || actions || toolbar ? (
@@ -29,26 +29,37 @@ export function Page({ title, description, search, actions, toolbar, wide, scrol
         </header>
       ) : null}
       <div ref={scrollRef} className="min-h-0 flex-1 scroll-fade overflow-y-auto">
-        <div className={cn("flex min-h-full flex-col gap-4 [&>[data-empty]]:flex-1", wide ? "p-4" : "mx-auto max-w-3xl p-5")}>{children}</div>
+        <div className={cn("flex min-h-full flex-col gap-4 [&>[data-empty]]:flex-1", wide ? "p-5" : "mx-auto max-w-3xl p-5")}>{children}</div>
       </div>
     </div>
   );
 }
 
-/** A titled group of settings or a form. `action` sits at the right of the title. */
-export function Card({ title, description, action, className, children }: { title?: string; description?: string; action?: ReactNode; className?: string; children: ReactNode }) {
+/** The heading of a part of a page, always above what it heads and never inside it: the title, what it is about, and at the right `action`. */
+function SectionHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <section className={cn("kago-card rounded-lg border border-line", className)}>
-      {title ? (
-        <header className="flex min-h-11 items-center gap-3 rounded-t-[inherit] border-b border-line bg-elevated/60 py-1.5 pr-2 pl-4">
-          <div className="min-w-0 flex-1">
-            <h2 className="m-0 font-semibold">{title}</h2>
-            {description ? <p className="m-0 text-xs text-muted">{description}</p> : null}
-          </div>
-          {action}
-        </header>
-      ) : null}
+    <header className="flex min-h-(--kago-control-h) items-center gap-4">
+      <div className="min-w-0 flex-1">
+        <h2 className="m-0 font-semibold">{title}</h2>
+        {description ? <p className="m-0 text-xs text-muted">{description}</p> : null}
+      </div>
+      {action}
+    </header>
+  );
+}
+
+/** A group of settings or a form on a card, headed from above when it has a title. `action` sits at the right of the title. */
+export function Card({ title, description, action, className, children }: { title?: string; description?: string; action?: ReactNode; className?: string; children: ReactNode }) {
+  const card = (
+    <div className={cn("kago-card rounded-lg border border-line", !title && className)}>
       <div className="p-4">{children}</div>
+    </div>
+  );
+  if (!title) return <section>{card}</section>;
+  return (
+    <section className={cn("flex flex-col gap-3 not-first-of-type:mt-2", className)}>
+      <SectionHeader title={title} description={description} action={action} />
+      {card}
     </section>
   );
 }
@@ -57,13 +68,7 @@ export function Card({ title, description, action, className, children }: { titl
 export function Section({ title, description, action, children }: { title: string; description?: string; action?: ReactNode; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-3 not-first-of-type:mt-2">
-      <header className="flex min-h-(--kago-control-h) items-center gap-4">
-        <div className="min-w-0 flex-1">
-          <h2 className="m-0 font-semibold">{title}</h2>
-          {description ? <p className="m-0 text-xs text-muted">{description}</p> : null}
-        </div>
-        {action}
-      </header>
+      <SectionHeader title={title} description={description} action={action} />
       {children}
     </section>
   );
@@ -107,6 +112,28 @@ export function Row({ icon, title, subtitle, children }: { icon?: ReactNode; tit
   return (
     <li className="flex min-h-12 items-center gap-3 px-4 py-2 group-data-bare/rows:min-h-0 group-data-bare/rows:px-0 group-data-bare/rows:first:pt-0 [&>.lucide]:text-muted group-data-bare/rows:[&>.lucide]:size-4">
       {icon}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium">{title}</span>
+        {subtitle ? <span className="truncate text-xs text-muted">{subtitle}</span> : null}
+      </div>
+      {children}
+    </li>
+  );
+}
+
+/** What a card of a thing that can be acted on is: one line of two, as tall as a user's. Whatever it lists, it lists them in `CardList`. */
+export const CARD_ROW = "kago-card flex h-[46px] shrink-0 items-center gap-2.5 rounded-md border border-line pr-1.5 pl-2.5 text-ink";
+
+/** Things that can be acted on, a card each. A list that is only read is a `RowList` instead. */
+export function CardList({ children }: { children: ReactNode }) {
+  return <ul className="m-0 flex list-none flex-col gap-1 p-0">{children}</ul>;
+}
+
+/** One card of a `CardList`: the thing on the left (icon, name, a line under it), and on the right only what can be done to it. */
+export function CardRow({ icon, title, subtitle, children }: { icon?: ReactNode; title: ReactNode; subtitle?: ReactNode; children?: ReactNode }) {
+  return (
+    <li className={CARD_ROW}>
+      {icon ? <span className="flex size-6.5 shrink-0 items-center justify-center">{icon}</span> : null}
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate font-medium">{title}</span>
         {subtitle ? <span className="truncate text-xs text-muted">{subtitle}</span> : null}

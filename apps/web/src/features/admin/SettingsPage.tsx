@@ -94,7 +94,7 @@ export function SettingsPage() {
           <SettingRow label={t("Desktop background")} description={t("Right-click a picture in any folder and choose “Set as desktop background”. Kago keeps its own copy.")}>
             <div className="flex items-center gap-2">
               {settings.wallpaper ? <img alt="" src={wallpaperUrl(settings.wallpaper)} className="h-(--kago-control-h) w-12 rounded-sm object-cover ring-1 ring-line" /> : null}
-              <Button variant="outline" disabled={!settings.wallpaper} onClick={() => void run(() => setWallpaper(null))}>{settings.wallpaper ? t("Remove") : t("None set")}</Button>
+              {settings.wallpaper ? <Button variant="outline" onClick={() => void run(() => setWallpaper(null))}>{t("Remove")}</Button> : <span className="text-muted">{t("None set")}</span>}
             </div>
           </SettingRow>
           <SettingRow label={t("Animations")} description={t("Windows, menus and dialogs come and go at once when this is off.")}>

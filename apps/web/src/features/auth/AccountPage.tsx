@@ -82,7 +82,7 @@ export function AccountPage({ user }: { user: Actor }) {
         </div>
         <div className="mt-4 border-t border-line pt-4">
           <SettingRow label={t("Profile picture")} description={t("Right-click a picture in any folder and choose “Set as profile picture”. Kago keeps its own copy.")}>
-            <Button variant="outline" disabled={!user.avatar} onClick={() => void run(() => setAvatar(queryClient, null))}>{user.avatar ? t("Remove") : t("None set")}</Button>
+            {user.avatar ? <Button variant="outline" onClick={() => void run(() => setAvatar(queryClient, null))}>{t("Remove")}</Button> : <span className="text-muted">{t("None set")}</span>}
           </SettingRow>
         </div>
       </Card>
