@@ -1795,4 +1795,8 @@ export const ja: Dictionary = {
   "There is no room left at the destination for this": "保存先にこれを入れる空き容量がありません",
   "This file’s codec or format can’t be converted here": "このファイルのコーデックまたは形式は、ここでは変換できません",
   "This server’s ffmpeg can’t make the chosen format": "このサーバーの ffmpeg では、選んだ形式を作れません",
+  "Stop this task?": "このタスクを停止しますか？",
+  "What it has done so far stays as it is. The rest is not done.": "完了した部分はそのまま残り、残りは実行されません。",
+  "Stop this upload?": "このアップロードを停止しますか？",
+  "Files that have gone across stay in the folder. The rest are not sent.": "転送済みのファイルはフォルダに残り、残りは送信されません。",
 };

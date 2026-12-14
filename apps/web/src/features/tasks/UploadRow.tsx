@@ -1,4 +1,5 @@
 import { Ban, Check, Laptop, Upload as UploadGlyph } from "lucide-react";
+import { confirmAction } from "@/stores/dialogs";
 import { Button } from "@/components/ui/button";
 import { formatDuration, formatSize, formatWholeSize } from "@/lib/format";
 import type { Upload } from "@/stores/uploads";
@@ -25,7 +26,12 @@ export function uploadNow(upload: Upload) {
 /** An upload from this tab, in the shape a task in the same state has. */
 export function UploadRow({ upload }: { upload: Upload }) {
   const title = <WorkTitle {...uploadSentence(upload)} />;
-  const stop = { label: t("Stop upload"), onClick: upload.cancel };
+  // An upload that is sending is asked about first, as a running task is; one that has not started just stops.
+  async function ask() {
+    if ((upload.phase === "uploading" || upload.phase === "processing") && !(await confirmAction({ title: t("Stop this upload?"), description: t("Files that have gone across stay in the folder. The rest are not sent."), confirmLabel: t("Stop"), destructive: true }))) return;
+    upload.cancel();
+  }
+  const stop = { label: t("Stop upload"), onClick: () => void ask() };
 
   if (upload.phase === "reading" || upload.phase === "uploading" || upload.phase === "processing") {
     const reading = upload.phase === "reading";

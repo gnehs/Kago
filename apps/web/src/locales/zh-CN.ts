@@ -1795,4 +1795,8 @@ export const zhCN: Dictionary = {
   "There is no room left at the destination for this": "目的地已经没有空间放这些了",
   "This file’s codec or format can’t be converted here": "这里无法转换这个文件的编码或格式",
   "This server’s ffmpeg can’t make the chosen format": "这台服务器的 ffmpeg 做不出所选的格式",
+  "Stop this task?": "停止这个任务？",
+  "What it has done so far stays as it is. The rest is not done.": "已经完成的部分保持原样，其余的不会再做。",
+  "Stop this upload?": "停止这次上传？",
+  "Files that have gone across stay in the folder. The rest are not sent.": "已经传过去的文件留在文件夹里，其余的不会再传。",
 };

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { confirmAction } from "@/stores/dialogs";
 import { useQueryClient } from "@tanstack/react-query";
 import { keys } from "@/api/keys";
 import { Ban, Check, CircleAlert, Pause, Play, Square } from "lucide-react";
@@ -108,7 +109,12 @@ export function TaskRow({ task, position }: { task: FileTask; position?: number 
       await queryClient.invalidateQueries({ queryKey: keys.tasks() });
     });
   }
-  const cancel = canCancelTask(task) ? { label: t("Stop"), onClick: () => void act("cancel") } : null;
+  // Stopping work under way cannot be taken back, so it is asked first; one still waiting its turn just leaves the queue.
+  async function stop() {
+    if (task.status === "running" && !(await confirmAction({ title: t("Stop this task?"), description: t("What it has done so far stays as it is. The rest is not done."), confirmLabel: t("Stop"), destructive: true }))) return;
+    await act("cancel");
+  }
+  const cancel = canCancelTask(task) ? { label: t("Stop"), onClick: () => void stop() } : null;
 
   if (task.status === "running" || task.status === "cancelling") {
     const speed = taskSpeedLabel(task);

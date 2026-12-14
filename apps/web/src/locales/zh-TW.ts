@@ -1795,4 +1795,8 @@ export const zhTW: Dictionary = {
   "There is no room left at the destination for this": "目的地已經沒有空間放這些了",
   "This file’s codec or format can’t be converted here": "這裡無法轉換這個檔案的編碼或格式",
   "This server’s ffmpeg can’t make the chosen format": "這台伺服器的 ffmpeg 做不出所選的格式",
+  "Stop this task?": "停止這個任務？",
+  "What it has done so far stays as it is. The rest is not done.": "已經完成的部分保持原樣，其餘的不會再做。",
+  "Stop this upload?": "停止這次上傳？",
+  "Files that have gone across stay in the folder. The rest are not sent.": "已經傳過去的檔案留在資料夾裡，其餘的不會再傳。",
 };
