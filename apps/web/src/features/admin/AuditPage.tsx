@@ -3,7 +3,7 @@ import { ChevronDown, ScrollText, Search } from "lucide-react";
 import { useAudit, useGroups, useRoots, useUsers } from "@/api/hooks";
 import { KagoDropdownMenu, KagoMenuCheckItem } from "@/components/kago/menu";
 import { KagoEmptyState, KagoLoading, KagoSpinner } from "@/components/kago/empty-state";
-import { Page } from "@/components/kago/page";
+import { Page, RowList } from "@/components/kago/page";
 import { KagoSearchField } from "@/components/kago/search-field";
 import { KagoSegmented } from "@/components/kago/segmented";
 import { Button } from "@/components/ui/button";
@@ -127,9 +127,9 @@ export function AuditPage() {
       {days.map((day) => (
         <section key={day.day} className="flex flex-col gap-1">
           <h2 className="m-0 px-1 pb-0.5 text-xs font-semibold text-muted">{dayTitle(day)}</h2>
-          <ul className="m-0 flex list-none flex-col gap-1 p-0">
+          <RowList>
             {day.rows.map((row) => <AuditCard key={row.burst?.id ?? row.id} row={row} names={names} avatars={avatars} />)}
-          </ul>
+          </RowList>
         </section>
       ))}
       {days.length > 0 && hasNextPage ? (

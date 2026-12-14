@@ -32,6 +32,7 @@ export const zhCN: Dictionary = {
   "This group has no members yet.": "这个群组还没有成员。",
   "Add": "添加",
   "Locations": "位置",
+  "Where your files live: folders on this server, and folders on other machines.": "文件所在的地方：这台服务器上的文件夹，以及其他机器上的文件夹。",
   "Read-only": "只读",
   "Allow writing": "允许写入",
   "Make read-only": "设为只读",

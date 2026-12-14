@@ -32,6 +32,7 @@ export const ja: Dictionary = {
   "This group has no members yet.": "このグループにはまだメンバーがいません。",
   "Add": "追加",
   "Locations": "場所",
+  "Where your files live: folders on this server, and folders on other machines.": "ファイルの置き場所：このサーバー上のフォルダと、ほかのマシン上のフォルダ。",
   "Read-only": "読み取り専用",
   "Allow writing": "書き込みを許可",
   "Make read-only": "読み取り専用にする",

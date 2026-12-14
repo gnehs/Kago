@@ -10,8 +10,9 @@ import { KagoEmptyState } from "@/components/kago/empty-state";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, FieldGroup, Input, Select } from "@/components/ui/input";
 import { KagoPasswordInput } from "@/components/kago/password-input";
-import { Page, Row, RowList, Section } from "@/components/kago/page";
-import { KagoDialog } from "@/components/kago/dialog";
+import { CardList, CardRow, Page, Section } from "@/components/kago/page";
+import { KagoLocationIcon } from "@/components/kago/app-icon";
+import { KagoDialog, KagoDialogActions } from "@/components/kago/dialog";
 import { KagoStatusIcon } from "@/components/kago/status-icon";
 import { errorMessage } from "@/lib/format";
 import { run } from "@/lib/run";
@@ -82,22 +83,22 @@ export function LocationsPage({ roots }: { roots: Root[] }) {
   /** What stands in the way of using a location, said before its address: the disk refusing Kago, or the location being read-only. */
   const hindrance = (root: Root, refused: "read" | "write" | null = null) =>
     refused === "read" ? <span className="text-danger">{t("No permission to read")} · </span> : refused === "write" ? <span className="text-warning">{t("No permission to write")} · </span> : root.readonly ? `${t("Read-only")} · ` : null;
-  const readonlyButton = (root: Root) => <Button onClick={() => void setRootReadonly(root, !root.readonly)}>{root.readonly ? t("Allow writing") : t("Make read-only")}</Button>;
+  const readonlyButton = (root: Root) => <Button size="sm" onClick={() => void setRootReadonly(root, !root.readonly)}>{root.readonly ? t("Allow writing") : t("Make read-only")}</Button>;
 
   return (
-    <Page wide title={t("Locations")}>
+    <Page wide title={t("Locations")} description={t("Where your files live: folders on this server, and folders on other machines.")}>
       {/* A local location is a folder the server already has: it comes and goes with /data, and only how it is used is set here. */}
       <Section title={t("Local locations")} description={t("Every folder mounted under /data becomes a location.")}>
         {local.length > 0 ? (
-          <RowList>
+          <CardList>
             {local.map((root) => (
-              <Row
+              <CardRow
                 key={root.id}
                 icon={
                   refusal(root) ? (
-                    <KagoStatusIcon tone={refusal(root) === "read" ? "danger" : "warning"} label={refusal(root) === "read" ? t("No permission to read") : t("No permission to write")}><TriangleAlert /></KagoStatusIcon>
+                    <KagoStatusIcon className="size-6.5 [&>.lucide]:size-3.5" tone={refusal(root) === "read" ? "danger" : "warning"} label={refusal(root) === "read" ? t("No permission to read") : t("No permission to write")}><TriangleAlert /></KagoStatusIcon>
                   ) : (
-                    <KagoStatusIcon label={root.readonly ? t("Read-only") : undefined}>{root.readonly ? <Lock /> : <HardDrive />}</KagoStatusIcon>
+                    <KagoLocationIcon slug={root.slug} className="size-5" />
                   )
                 }
                 title={root.name}
@@ -105,9 +106,9 @@ export function LocationsPage({ roots }: { roots: Root[] }) {
                 subtitle={<>{hindrance(root, refusal(root))}{t("Local folder")} · {`/data/${root.name}`}</>}
               >
                 {readonlyButton(root)}
-              </Row>
+              </CardRow>
             ))}
-          </RowList>
+          </CardList>
         ) : (
           <KagoEmptyState className="kago-card rounded-lg border border-line" icon={<HardDrive />} title={t("No local locations yet")} description={t("Create or mount a folder under /data and it will show up here.")} />
         )}
@@ -121,18 +122,18 @@ export function LocationsPage({ roots }: { roots: Root[] }) {
       <Section title={t("Remote locations")} description={t("Folders on other machines, reached over the network.")} action={remote.length > 0 ? addButton : null}>
         {storage.data && !storage.data.available ? <p className="m-0 text-muted">{t("Remote locations need rclone, which this server does not have.")}</p> : null}
         {remote.length > 0 ? (
-          <RowList>
+          <CardList>
             {remote.map((root) => {
               const connection = storage.data?.roots.find((item) => item.id === root.id);
               return (
-                <Row key={root.id} icon={<KagoStatusIcon label={root.readonly ? t("Read-only") : undefined}>{root.readonly ? <Lock /> : <Server />}</KagoStatusIcon>} title={root.name} subtitle={<>{hindrance(root)}{[providerLabel(root.provider), remoteAddress(connection)].filter(Boolean).join(" · ")}</>}>
+                <CardRow key={root.id} icon={<KagoLocationIcon slug={root.slug} remote className="size-5" />} title={root.name} subtitle={<>{hindrance(root)}{[providerLabel(root.provider), remoteAddress(connection)].filter(Boolean).join(" · ")}</>}>
                   {readonlyButton(root)}
-                  {connection ? <Button onClick={() => setEditing(connection)}>{t("Edit")}</Button> : null}
-                  <Button variant="destructive" onClick={() => void remove(root)}>{t("Remove")}</Button>
-                </Row>
+                  {connection ? <Button size="sm" onClick={() => setEditing(connection)}>{t("Edit")}</Button> : null}
+                  <Button size="sm" variant="destructive" onClick={() => void remove(root)}>{t("Remove")}</Button>
+                </CardRow>
               );
             })}
-          </RowList>
+          </CardList>
         ) : canAdd ? (
           <KagoEmptyState className="kago-card rounded-lg border border-line" icon={<Server />} title={t("No remote locations yet")} description={t("Add a folder on another machine and it opens like any other location.")}>
             {addButton}
@@ -203,7 +204,8 @@ function RemoteForm({ providers, root, onCancel, onSaved }: { providers: RemoteP
   }
 
   return (
-    <form className="grid min-h-0 grid-cols-2 gap-3 overflow-y-auto p-4 pt-3" onSubmit={submit}>
+    <form className="flex min-h-0 flex-col" onSubmit={submit}>
+      <div className="grid min-h-0 grid-cols-2 gap-3 overflow-y-auto p-4 pt-3">
       {/* What kind of remote a location is stays what it was made as; everything else about it can be changed. */}
       {root ? null : (
         <FieldGroup label={t("Kind")} className="col-span-2">
@@ -245,11 +247,12 @@ function RemoteForm({ providers, root, onCancel, onSaved }: { providers: RemoteP
       {outcome && outcome.tested === JSON.stringify(config) ? (
         <p role="status" className={`col-span-2 m-0 break-words whitespace-pre-wrap select-text ${outcome.ok ? "text-success" : "text-danger"}`}>{outcome.text}</p>
       ) : null}
-      <div className="col-span-2 flex justify-end gap-2 pt-1">
-        <Button className="mr-auto" disabled={missing || busy} onClick={() => void test()}>{t("Test connection")}</Button>
-        <Button onClick={onCancel}>{t("Cancel")}</Button>
-        <Button type="submit" variant="default" disabled={!canSubmit}>{root ? t("Save") : t("Add location")}</Button>
       </div>
+      <KagoDialogActions>
+        <Button size="lg" className="mr-auto" disabled={missing || busy} onClick={() => void test()}>{t("Test connection")}</Button>
+        <Button size="lg" onClick={onCancel}>{t("Cancel")}</Button>
+        <Button size="lg" type="submit" variant="default" disabled={!canSubmit}>{root ? t("Save") : t("Add location")}</Button>
+      </KagoDialogActions>
     </form>
   );
 }

@@ -115,7 +115,7 @@ export function ArchivePreviewWindow({ window }: { window: PreviewWindow }) {
             </ol>
           </nav>
           <div className="min-h-0 flex-1 overflow-auto">
-            <table className="w-full border-separate border-spacing-0 whitespace-nowrap">
+            <table className="w-full border-separate border-spacing-0 whitespace-nowrap [&_tbody_tr:last-child_td]:border-b-0">
               <thead>
                 <tr>
                   <th className="sticky top-0 z-10 h-(--kago-row-h) border-b border-line bg-elevated px-3 text-left font-medium">{t("Name")}</th>

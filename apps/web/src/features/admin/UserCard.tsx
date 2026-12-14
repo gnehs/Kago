@@ -4,6 +4,7 @@ import { KagoChip, KagoChips } from "@/components/kago/chip";
 import { KagoDropdownMenu, KagoMenuItem, KagoMenuSeparator } from "@/components/kago/menu";
 import { KagoTooltip } from "@/components/kago/tooltip";
 import { Button } from "@/components/ui/button";
+import { CARD_ROW } from "@/components/kago/page";
 import { groupChips, personName, signInOf } from "@/lib/peopleModel";
 import { cn } from "@/lib/utils";
 import type { Group, UserAccount } from "@/types/kago";
@@ -30,7 +31,7 @@ export function UserCard({ user, groups, isMe, actions }: { user: UserAccount; g
   const hasMenu = !isMe || signIn.sso;
 
   return (
-    <li className={cn("kago-card flex h-[46px] shrink-0 items-center gap-2.5 rounded-md border border-line pr-1.5 pl-2.5 text-ink", off && "bg-elevated")}>
+    <li className={cn(CARD_ROW, off && "bg-elevated")}>
       <KagoAvatar name={name} picture={avatarUrl(user.id, user.avatar_at)} className={cn("size-6.5", off && "text-faint")} />
       <div className="flex min-w-0 flex-1 flex-col">
         <KagoTooltip label={name}><span className={cn("min-w-0 truncate", off ? "text-muted" : "font-medium")}>{name}</span></KagoTooltip>
@@ -77,9 +78,7 @@ export function UserCard({ user, groups, isMe, actions }: { user: UserAccount; g
         >
           <Ellipsis />
         </KagoDropdownMenu>
-      ) : (
-        <span className="size-6 shrink-0" aria-hidden />
-      )}
+      ) : null}
     </li>
   );
 }

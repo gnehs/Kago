@@ -8,7 +8,6 @@ import { taskTypeName } from "@/features/tasks/taskUtils";
 import { actorOf, describe, factsOf, placeOf, timeSpan, type Actor, type FactLabel, type Names, type Tail } from "@/lib/auditModel";
 import { errorMessage, formatSize, formatUnixClock, formatUnixDateTime, formatUnixTime24 } from "@/lib/format";
 import { startOfDay } from "@/lib/days";
-import { cn } from "@/lib/utils";
 import { toast } from "@/stores/toast";
 import type { AuditLog } from "@/types/kago";
 import { t } from "@/lib/i18n";
@@ -176,7 +175,7 @@ function Details({ row, names }: { row: AuditLog; names: Names }) {
 }
 
 /**
- * An event as a card of one line: when, who, and a sentence of what they did and to what. A row that did not go
+ * An event as a line of a `RowList`: when, who, and a sentence of what they did and to what. A row that did not go
  * through says so at its end; a run says how many rows it stands for. It opens in place onto where it came from.
  */
 export function AuditCard({ row, names, avatars }: { row: AuditLog; names: Names; avatars: ReadonlyMap<string, number | null> }) {
@@ -185,7 +184,7 @@ export function AuditCard({ row, names, avatars }: { row: AuditLog; names: Names
   const quiet = row.signal === "low";
   const picture = row.actor_id ? avatarUrl(row.actor_id, avatars.get(row.actor_id)) : null;
   return (
-    <li className={cn("kago-card overflow-hidden rounded-md border border-line", quiet && "bg-elevated")}>
+    <li className="overflow-hidden first:rounded-t-[11px] last:rounded-b-[11px]">
       <button type="button" aria-expanded={open} className="flex h-8 w-full items-center gap-2 pr-2 pl-2.5 text-left outline-none hover:bg-hover focus-ring focus-visible:ring-inset" onClick={() => setOpen((value) => !value)}>
         <span className="min-w-10 shrink-0 text-xs text-faint tabular-nums">{formatUnixTime24(row.created_at)}</span>
         <ActorMark actor={actor} picture={picture} />

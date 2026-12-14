@@ -32,6 +32,7 @@ export const zhTW: Dictionary = {
   "This group has no members yet.": "這個群組還沒有成員。",
   "Add": "加入",
   "Locations": "位置",
+  "Where your files live: folders on this server, and folders on other machines.": "檔案所在的地方：這台伺服器上的資料夾，以及其他機器上的資料夾。",
   "Read-only": "唯讀",
   "Allow writing": "允許寫入",
   "Make read-only": "設為唯讀",

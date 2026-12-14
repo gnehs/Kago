@@ -8,7 +8,7 @@ import { avatarUrl, KagoAvatar } from "@/components/kago/avatar";
 import { KagoEmptyState } from "@/components/kago/empty-state";
 import { KagoStatusIcon } from "@/components/kago/status-icon";
 import { Select } from "@/components/ui/input";
-import { Card, Page, RowList } from "@/components/kago/page";
+import { CARD_ROW, CardList, Page } from "@/components/kago/page";
 import { arrangeUsers, groupsOf, personName } from "@/lib/peopleModel";
 import { run } from "@/lib/run";
 import { byName } from "@/lib/sort";
@@ -97,25 +97,30 @@ export function PermissionsPage({ roots }: { roots: Root[] }) {
     const note = principal.admin ? t("Administrators can reach every location") : granted(principal);
     const line = [principal.off ? t("Disabled") : null, principal.members !== undefined ? t("{count} member | {count} members", { count: principal.members }) : null, principal.email, note].filter(Boolean).join(" · ");
     return (
-      <li key={`${principal.type}:${principal.id}`} className="grid min-h-11 grid-cols-[1fr_3.5rem_3.5rem] items-center py-1.5">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <li key={`${principal.type}:${principal.id}`} className={CARD_ROW}>
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           {principal.type === "group" ? <KagoStatusIcon className="size-6.5 [&>.lucide]:size-3.5"><UsersRound /></KagoStatusIcon> : <KagoAvatar name={principal.name} picture={principal.picture} className={cn("size-6.5", principal.off && "text-faint")} />}
           <div className="flex min-w-0 flex-col">
             <span className={cn("truncate", principal.off ? "text-muted" : "font-medium")}>{principal.name}</span>
             {line ? <span className="truncate text-xs text-muted">{line}</span> : null}
           </div>
         </div>
-        <span className="flex justify-center">
+        <span className="flex w-14 shrink-0 justify-center">
           <input type="checkbox" className="kago-checkbox" aria-label={t("{name}: View", { name: principal.name })} checked={level !== null} disabled={disabled} onChange={(event) => void set(principal, event.target.checked ? "view" : null)} />
         </span>
-        <span className="flex justify-center">
+        <span className="flex w-14 shrink-0 justify-center">
           <input type="checkbox" className="kago-checkbox" aria-label={t("{name}: Edit", { name: principal.name })} checked={level === "edit"} disabled={disabled} onChange={(event) => void set(principal, event.target.checked ? "edit" : "view")} />
         </span>
       </li>
     );
   }
 
-  const heading = (text: string) => <li className="flex min-h-0 pt-3 pb-1 text-xs font-semibold text-muted">{text}</li>;
+  const group = (title: string, list: Principal[]) => (
+    <section key={title} className="flex flex-col gap-1">
+      <h2 className="m-0 px-1 pb-0.5 text-xs font-semibold text-muted">{title}</h2>
+      <CardList>{list.map(row)}</CardList>
+    </section>
+  );
 
   return (
     <Page
@@ -128,22 +133,14 @@ export function PermissionsPage({ roots }: { roots: Root[] }) {
         </Select>
       }
     >
-      <Card>
-        {rules.error ? <span className="text-danger">{t("Couldn’t load the permission rules")}</span> : null}
-        <div className="-my-2.5">
-          <div className="grid grid-cols-[1fr_3.5rem_3.5rem] pt-1.5 text-center text-xs text-muted">
-            <span />
-            <span>{t("View")}</span>
-            <span>{t("Edit")}</span>
-          </div>
-          <RowList bare>
-            {groupRows.length > 0 ? heading(t("Groups · {count}", { count: groupRows.length })) : null}
-            {groupRows.map(row)}
-            {userRows.length > 0 ? heading(t("Users · {count}", { count: userRows.length })) : null}
-            {userRows.map(row)}
-          </RowList>
-        </div>
-      </Card>
+      {rules.error ? <span className="text-danger">{t("Couldn’t load the permission rules")}</span> : null}
+      <div className="-mb-2 flex gap-2.5 pr-1.5 text-center text-xs text-muted">
+        <span className="flex-1" />
+        <span className="w-14">{t("View")}</span>
+        <span className="w-14">{t("Edit")}</span>
+      </div>
+      {groupRows.length > 0 ? group(t("Groups · {count}", { count: groupRows.length }), groupRows) : null}
+      {userRows.length > 0 ? group(t("Users · {count}", { count: userRows.length }), userRows) : null}
     </Page>
   );
 }
