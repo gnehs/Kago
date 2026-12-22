@@ -472,7 +472,7 @@ export class ConvertService {
   }
 
   private async place(partial: string, folder: SafePath, name: string): Promise<void> {
-    if (isRemote(folder.root)) await this.storage.remote.write(folder.root, path.posix.join(folder.logicalPath, name), createReadStream(partial));
+    if (isRemote(folder.root)) await this.storage.remote.write(folder.root, path.posix.join(folder.logicalPath, name), createReadStream(partial), { replace: false });
     else await fsp.rename(partial, path.join(folder.absolutePath, name));
   }
 
@@ -529,7 +529,7 @@ export class ConvertService {
   private async copyOriginal(source: SafePath, stat: FileStat, folder: SafePath, taken: Set<string>, handle?: TaskHandle): Promise<string> {
     const name = this.freeName(taken, this.storage.name(source));
     const stream = await this.storage.source(source, stat).open();
-    if (isRemote(folder.root)) await this.storage.remote.write(folder.root, path.posix.join(folder.logicalPath, name), stream);
+    if (isRemote(folder.root)) await this.storage.remote.write(folder.root, path.posix.join(folder.logicalPath, name), stream, { replace: false });
     else {
       const partial = await this.partial(folder, "part");
       try {

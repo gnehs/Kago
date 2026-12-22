@@ -5,8 +5,9 @@ import type { Readable } from "node:stream";
 import { promisify } from "node:util";
 import { AppError, errnoIs } from "../lib/errors.js";
 import { readFileTags, writeFileTags, type FileTag } from "../lib/file-tags.js";
-import { isSafeLogicalSegment, nfc, sameName } from "../lib/filename.js";
+import { isSafeLogicalSegment, nfc } from "../lib/filename.js";
 import { isSystemFile } from "../lib/system-files.js";
+import type { FolderEntry } from "../lib/tree-ops.js";
 import type { ZipEntry } from "../lib/zip-stream.js";
 import { isRemote, type RemoteStorage } from "../storage/remote-storage.js";
 import { isLocalTrash, type SafePath } from "./path.service.js";
@@ -29,6 +30,22 @@ export type WalkedEntry = { path: string; directory: boolean; size: number; mtim
 
 /** An entry of an archive of what a location holds, with the path in the location it is read from. */
 export type SourcedZipEntry = ZipEntry & { logicalPath: string };
+
+/** What a folder holds, to be looked up by name: as it reads, or in any case. */
+export class FolderNames {
+  private readonly byName = new Map<string, FolderEntry>();
+  private readonly byAnyCase = new Map<string, FolderEntry>();
+
+  constructor(readonly entries: FolderEntry[]) {
+    for (const entry of entries) {
+      this.byName.set(nfc(entry.name), entry);
+      this.byAnyCase.set(nfc(entry.name).toLowerCase(), entry);
+    }
+  }
+
+  named = (name: string): FolderEntry | null => this.byName.get(nfc(name)) ?? null;
+  namedInAnyCase = (name: string): FolderEntry | null => this.byAnyCase.get(nfc(name).toLowerCase()) ?? null;
+}
 
 /**
  * The few things done alike to a file on disk and to one in a remote location.
@@ -90,6 +107,57 @@ export class StorageService {
     return (await this.remote.list(safe.root, safe.logicalPath)).map((entry) => entry.name);
   }
 
+  /** What is in a folder, by the names as they are stored. */
+  async entries(safe: SafePath): Promise<FolderEntry[]> {
+    if (isRemote(safe.root)) return (await this.remote.list(safe.root, safe.logicalPath)).map(({ name, directory }) => ({ name, directory }));
+    return (await fsp.readdir(safe.absolutePath, { withFileTypes: true })).map((entry) => ({ name: entry.name, directory: entry.isDirectory() }));
+  }
+
+  /**
+   * The entry of a folder that has the name already, as it is spelled there: one that reads the same, or, where the
+   * volume does not mind the case, one that differs in nothing else. Whether it minds only the volume can tell, so it
+   * is asked for the name, and only when there is such an entry.
+   */
+  async occupant(folder: SafePath, name: string, names: FolderNames): Promise<FolderEntry | null> {
+    const exact = names.named(name);
+    if (exact) return exact;
+    const recased = names.namedInAnyCase(name);
+    return recased && (await this.holds(folder, name)) ? recased : null;
+  }
+
+  /** Whether a folder answers to a name, however it is spelled there. An empty folder of a remote may not be told of: nothing is lost by taking its place. */
+  async holds(folder: SafePath, name: string): Promise<boolean> {
+    if (!isRemote(folder.root)) return (await fsp.lstat(path.join(folder.absolutePath, name)).catch(() => null)) !== null;
+    const logicalPath = path.posix.join(folder.logicalPath, name);
+    if (await this.remote.stat(folder.root, logicalPath)) return true;
+    // rclone finds a folder by looking for its name, to the letter, in the folder above; asked what is in it, the remote itself answers.
+    return this.remote.list(folder.root, logicalPath).then(
+      (inside) => inside.length > 0,
+      (error: unknown) => {
+        if (error instanceof AppError && error.code === "PATH_NOT_FOUND") return false;
+        throw error;
+      }
+    );
+  }
+
+  /**
+   * Whether a volume takes two spellings of a name for one, tried on what a folder holds; null where nothing in it
+   * can tell, as a name of digits has one spelling only, and a remote may not say that an empty folder is there.
+   */
+  async ignoresCase(folder: SafePath): Promise<boolean | null> {
+    const entries = await this.entries(folder);
+    const names = new Set(entries.map((entry) => entry.name));
+    let tried = 0;
+    for (const { name, directory } of entries.sort((a, b) => Number(a.directory) - Number(b.directory))) {
+      const swapped = name === name.toUpperCase() ? name.toLowerCase() : name.toUpperCase();
+      if (names.has(swapped)) continue;
+      if (await this.holds(folder, swapped)) return true;
+      if (!directory) return false;
+      if ((tried += 1) === 5) break;
+    }
+    return null;
+  }
+
   /** The tags kept on each of some files and folders; none where the location keeps no tags. Never throws. */
   async tags(items: SafePath[]): Promise<FileTag[][]> {
     // Asked once for each folder they are in.
@@ -122,9 +190,9 @@ export class StorageService {
     }
   }
 
-  /** Refuses a new name that reads the same as one already in the folder; see `assertNameAvailable`. */
+  /** Refuses a new name that something in the folder has already; see `occupant`. */
   async assertNameAvailable(folder: SafePath, name: string, ignore?: string): Promise<void> {
-    if ((await this.names(folder)).some((entry) => entry !== ignore && sameName(entry, name))) {
+    if (await this.occupant(folder, name, new FolderNames((await this.entries(folder)).filter((entry) => entry.name !== ignore)))) {
       throw new AppError(409, "Target already exists", "TARGET_EXISTS");
     }
   }

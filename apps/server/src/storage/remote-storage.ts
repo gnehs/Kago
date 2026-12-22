@@ -141,8 +141,11 @@ export class RemoteStorage {
     });
   }
 
-  /** Writes to a sibling first, keeping an old file recoverable until the replacement has landed. */
-  async write(root: Root, logicalPath: string, source: Readable): Promise<void> {
+  /**
+   * Writes to a sibling first, keeping an old file recoverable until the replacement has landed. Without `replace` a
+   * file that has the name, or has taken it by the time all has arrived, is left as it is and the write refused.
+   */
+  async write(root: Root, logicalPath: string, source: Readable, { replace = true } = {}): Promise<void> {
     const remote = this.rel(logicalPath);
     const name = path.posix.basename(remote);
     if (!remote || !name || name === "." || name === "..") throw new AppError(400, "Invalid path", "INVALID_PATH");
@@ -155,6 +158,10 @@ export class RemoteStorage {
     const backup = path.posix.join(directory, backupName);
     const existing = await this.stat(root, logicalPath);
     if (existing?.directory) throw new AppError(409, "A folder already exists at the target", "TARGET_EXISTS");
+    const assertFree = (found: RemoteEntry | null) => {
+      if (found && !replace) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
+    };
+    assertFree(existing);
 
     const remove = async (remotePath: string) => {
       await this.client.call("operations/deletefile", { fs, remote: remotePath }).catch(() => undefined);
@@ -180,6 +187,15 @@ export class RemoteStorage {
       if (!(await this.landedWhole(fs, temp, sent, error))) {
         await remove(temp);
         throw remoteFailure(error);
+      }
+    }
+
+    if (!replace) {
+      try {
+        assertFree(await this.stat(root, logicalPath));
+      } catch (error) {
+        await remove(temp);
+        throw error;
       }
     }
 

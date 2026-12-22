@@ -2200,6 +2200,8 @@ worker manager 可重啟 worker，但要有 backoff，避免無限重啟
 
 碰到遠端位置的搬移、複製與同步交給 rclone 執行，worker 負責權限檢查、進度與取消。
 
+很多遠端（SMB、OneDrive、多數 NAS 的 WebDAV）不分名稱的大小寫，列表裡的 `report.txt` 就是 `Report.txt` 的位置，而 rclone 寫入時會直接蓋過去。所以列表裡有只差大小寫的項目時，會拿新名稱去問那個位置本身（`StorageService.occupant`），找得到就算同名：複製與搬移先詢問，上傳與新增拒絕。合併資料夾時裡面的檔案也一樣。真的分大小寫的位置，兩個名稱照樣並存。每一批開始搬之前會再確認一次名稱還空著，取消時才能放心移除半成品。
+
 磁碟拒絕存取時（`EACCES`、`EPERM`、`EROFS`），任務回報的是「執行 Kago 的系統帳號沒有這個權限」，而不是未預期的錯誤；被拒絕的路徑與 UID、GID 只寫進 log。
 
 ## 38. WebSocket

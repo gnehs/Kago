@@ -37,10 +37,12 @@ export async function assertNameAvailable(directory: string, name: string, ignor
 
 /** The name with a number after it, before the extension of a file: the first one none of `names` reads the same as. */
 export function keptName(names: string[], name: string, directory: boolean): string {
-  const taken = new Set(names.map(nfc));
+  // Names that differ only in case count as one, as a volume that does not mind it cannot hold both.
+  const key = (value: string) => nfc(value).toLowerCase();
+  const taken = new Set(names.map(key));
   const { name: stem, ext } = directory ? { name, ext: "" } : path.parse(name);
   for (let copy = 2; ; copy += 1) {
     const candidate = `${stem} ${copy}${ext}`;
-    if (!taken.has(nfc(candidate))) return candidate;
+    if (!taken.has(key(candidate))) return candidate;
   }
 }

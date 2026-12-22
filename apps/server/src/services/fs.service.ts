@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { lookup } from "mime-types";
 import { z } from "zod";
 import { AppError } from "../lib/errors.js";
-import { assertNameAvailable, keptName, nfc, sameName, sameNameIgnoringCase } from "../lib/filename.js";
+import { assertNameAvailable, keptName, nfc, sameNameIgnoringCase } from "../lib/filename.js";
 import { fileTagSchema, readFileTags, writeFileTags, type FileTag } from "../lib/file-tags.js";
 import { MAX_SQLITE_PAGE, sqliteOverview, sqliteRows } from "../lib/sqlite-preview.js";
 import { isPictureFormat, parseSubtitleName } from "../lib/subtitles.js";
@@ -20,7 +20,7 @@ import { renditionKind, type ImageService } from "./image.service.js";
 import { sharesAreFixed, type PathService, type SafePath } from "./path.service.js";
 import type { PermissionService } from "./permission.service.js";
 import type { PreferenceService } from "./preference.service.js";
-import type { StorageService } from "./storage.service.js";
+import { FolderNames, type StorageService } from "./storage.service.js";
 import type { Actor } from "./types.js";
 import type { FileItem as ListedItem, FileMeta, FolderListing as Listing } from "@kago/contract";
 import type { EventPublisher, FsChanged } from "../ws/events.js";
@@ -983,13 +983,9 @@ export class FsService {
     this.audit.write({ actorType: "user", actorId: actor.id, action: copy.action, rootId: safe.root.id, path: safe.logicalPath, result: "success" });
   }
 
-  /** The entry of `parent` whose name reads the same as `name`, as it is spelled there, or null when there is none. */
+  /** The entry of `parent` that has the name `name` already, as it is spelled there, or null when there is none. */
   private async occupant(parent: SafePath, name: string): Promise<{ name: string; directory: boolean } | null> {
-    const found = (await this.storage.names(parent)).find((entry) => sameName(entry, name));
-    if (found === undefined) return null;
-    const logicalPath = path.posix.join(parent.logicalPath, found);
-    const directory = isRemote(parent.root) ? Boolean((await this.storage.remote.stat(parent.root, logicalPath))?.directory) : (await fsp.lstat(path.join(parent.absolutePath, found))).isDirectory();
-    return { name: found, directory };
+    return this.storage.occupant(parent, name, new FolderNames(await this.storage.entries(parent)));
   }
 
   private async removeFile(parent: SafePath, name: string): Promise<void> {
@@ -1011,7 +1007,7 @@ export class FsService {
   private async writeNewFile(parent: SafePath, target: SafePath, stream: NodeJS.ReadableStream): Promise<void> {
     if (isRemote(parent.root)) {
       await this.storage.assertNameAvailable(parent, this.storage.name(target));
-      await this.storage.remote.write(target.root, target.logicalPath, Readable.from(stream));
+      await this.storage.remote.write(target.root, target.logicalPath, Readable.from(stream), { replace: false });
       return;
     }
     await assertNameAvailable(parent.absolutePath, path.basename(target.absolutePath));

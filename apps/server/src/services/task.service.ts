@@ -9,7 +9,7 @@ import type { Db } from "../db/db.js";
 import { ConvertStopped } from "../lib/convert.js";
 import { AppError, errnoIs, fileSystemRefusal } from "../lib/errors.js";
 import { fileRefSchema } from "../lib/file-ref.js";
-import { nfc, safeRelativeZipPath } from "../lib/filename.js";
+import { nfc, safeRelativeZipPath, sameName, sameNameIgnoringCase } from "../lib/filename.js";
 import { id } from "../lib/ids.js";
 import { logger } from "../lib/logger.js";
 import { bytesToCarry, collectPathStats, copyTree, countEntries, freeName, limiter, mergeTree, movePath, nearestFolder, recoverRemoteReplaced, recoverReplaced, removeTree, replacePath, StoredNames, swapIn, swapInRemote, treeConcurrency, assertTargetOutsideSource, type Clash, type FileHooks, type FolderEntry, type PathStats } from "../lib/tree-ops.js";
@@ -30,7 +30,7 @@ import { convertInputSchema, convertJobOptionsSchema, ConvertService, remuxInput
 import { liesWithin, sharesAreFixed, type PathService, type SafePath } from "./path.service.js";
 import type { PermissionService } from "./permission.service.js";
 import type { PreferenceService } from "./preference.service.js";
-import type { SourcedZipEntry, StorageService } from "./storage.service.js";
+import { FolderNames, type SourcedZipEntry, type StorageService } from "./storage.service.js";
 import { SyncReport } from "./sync-report.js";
 import { taskChanges, taskKinds } from "./task-kinds.js";
 import { TaskCancelledError, TaskProgress } from "./task-progress.js";
@@ -308,23 +308,28 @@ export class TaskService {
     }
   }
 
-  /** What is in a folder, by its names in NFC: the way `assertNameAvailable` compares them. */
-  private async entries(folder: SafePath): Promise<Map<string, FolderEntry>> {
+  /** What is in a folder, once any replacement cut short in it has been put right. */
+  private async entries(folder: SafePath): Promise<FolderNames> {
     let found: FolderEntry[];
     if (isRemote(folder.root)) {
       const listed = await this.storage.remote.list(folder.root, folder.logicalPath);
       // Each listing is a round trip, so the folder is listed again only when a replacement had to be put right.
-      found = (await recoverRemoteReplaced(this.storage.remote, folder, listed, LOADED_AT)) ? await this.storage.remote.list(folder.root, folder.logicalPath) : listed;
+      found = (await recoverRemoteReplaced(this.storage.remote, folder, listed, LOADED_AT)) ? await this.storage.entries(folder) : listed;
     } else {
       await recoverReplaced(folder.absolutePath, LOADED_AT);
-      found = (await fsp.readdir(folder.absolutePath, { withFileTypes: true })).map((entry) => ({ name: entry.name, directory: entry.isDirectory() }));
+      found = await this.storage.entries(folder);
     }
-    return new Map(found.map((entry) => [nfc(entry.name), { name: entry.name, directory: entry.directory }]));
+    return new FolderNames(found);
   }
 
   /** Whether the entry `name` of a folder is the source itself: on disk told by what it is, since two locations may show the one folder. */
   private async isItself(source: SafePath, folder: SafePath, name: string): Promise<boolean> {
-    if (isRemote(source.root) || isRemote(folder.root)) return source.root.id === folder.root.id && source.logicalPath === path.posix.join(folder.logicalPath, name);
+    if (isRemote(source.root) || isRemote(folder.root)) {
+      if (source.root.id !== folder.root.id) return false;
+      const there = path.posix.join(folder.logicalPath, name);
+      // An entry found under another case is on a volume that does not mind it.
+      return sameName(name, this.storage.name(source)) ? source.logicalPath === there : sameNameIgnoringCase(source.logicalPath, there);
+    }
     const [one, other] = await Promise.all([fsp.lstat(source.absolutePath), fsp.lstat(path.join(folder.absolutePath, name))]);
     return one.dev === other.dev && one.ino === other.ino;
   }
@@ -348,7 +353,7 @@ export class TaskService {
       const source = await this.paths.resolveExisting(ref.rootSlug, ref.path);
       this.permissions.require(actor, "view", source.root, source.logicalPath);
       const name = this.storage.name(source);
-      const occupant = there.get(nfc(name));
+      const occupant = await this.storage.occupant(dest, name, there);
       if (!occupant) continue;
       const coming = await this.storage.stat(source);
       const held = isRemote(dest.root) ? await this.storage.remote.stat(dest.root, path.posix.join(dest.logicalPath, occupant.name)) : await fsp.lstat(path.join(dest.absolutePath, occupant.name));
@@ -367,9 +372,9 @@ export class TaskService {
   }
 
   /** How a source lands in a folder that may already have its name, going by what was chosen for that name. */
-  private async landing(source: SafePath, directory: boolean, dest: SafePath, there: Map<string, FolderEntry>, conflicts: Conflicts, move: boolean): Promise<Landing> {
+  private async landing(source: SafePath, directory: boolean, dest: SafePath, there: FolderNames, conflicts: Conflicts, move: boolean): Promise<Landing> {
     const name = this.storage.name(source);
-    const occupant = there.get(nfc(name));
+    const occupant = await this.storage.occupant(dest, name, there);
     if (!occupant) return { mode: "new", name, directory };
     const action = conflicts[nfc(name)];
     if (!action) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
@@ -561,6 +566,7 @@ export class TaskService {
     for (const batch of batches) {
       const { source, directory, landing } = batch[0]!;
       progress.show(source.logicalPath);
+      if (landing.mode === "new") await this.assertStillFree(dest, batch.map((operation) => operation.landing.name));
       // Read before anything is carried, since a move takes the source away. What is merged into keeps its own.
       const tags = landing.mode === "skip" || landing.mode === "merge" ? [] : await this.storage.tags(batch.map((operation) => operation.source));
       const from = this.rcloneAddress(source);
@@ -616,10 +622,12 @@ export class TaskService {
               const dstFs = joinFs(at.fs, at.remote);
               const clash = landing.mode === "merge" ? landing.clash : "replace";
               // Listed before anything is carried, while it can still be told which files the two folders both have.
-              const twice = clash === "keep" ? await this.sharedFiles(srcFs, dstFs) : null;
+              const oneName = landing.mode === "merge" && (await this.mergesInAnyCase(dest, landing.occupant!.name));
+              const key = (name: string) => (oneName ? nfc(name).toLowerCase() : name);
+              const twice = clash === "keep" ? await this.sharedFiles(srcFs, dstFs, key) : null;
               await this.storage.remote.client.runJob(
                 moving ? "sync/move" : "sync/copy",
-                { srcFs, dstFs, createEmptySrcDirs: true, ...(moving ? { deleteEmptySrcDirs: true } : {}), _config: { ...carrying._config, ...(clash !== "replace" ? { IgnoreExisting: true } : landing.mode === "merge" ? replacing : {}) } },
+                { srcFs, dstFs, createEmptySrcDirs: true, ...(moving ? { deleteEmptySrcDirs: true } : {}), _config: { ...carrying._config, ...(oneName ? { IgnoreCaseSync: true } : {}), ...(clash !== "replace" ? { IgnoreExisting: true } : landing.mode === "merge" ? replacing : {}) } },
                 onStats,
                 stopped
               );
@@ -627,8 +635,8 @@ export class TaskService {
               for (const file of twice?.files ?? []) {
                 if (stopped()) throw new RcloneJobStopped();
                 const beside = (candidate: string) => path.posix.join(path.posix.dirname(file), candidate);
-                const kept = beside(freeName((candidate) => twice!.held.has(beside(candidate)), path.posix.basename(file), false));
-                twice!.held.add(kept);
+                const kept = beside(freeName((candidate) => twice!.held.has(key(beside(candidate))), path.posix.basename(file), false));
+                twice!.held.add(key(kept));
                 await this.storage.remote.client.runJob(moving ? "operations/movefile" : "operations/copyfile", { srcFs, srcRemote: file, dstFs, dstRemote: kept }, () => undefined, stopped);
               }
               if (moving) {
@@ -682,12 +690,29 @@ export class TaskService {
     }
   }
 
-  /** The files two folders both have, as rclone names them, with everything the second one holds. */
-  private async sharedFiles(srcFs: string, dstFs: string): Promise<{ files: string[]; held: Set<string> }> {
+  /** Whether the names in a folder merged into are to be taken for one whatever their case. What it holds is tried first, as that is what may clash, and then what lies beside it. */
+  private async mergesInAnyCase(dest: SafePath, name: string): Promise<boolean> {
+    const inside = await this.paths.resolveExisting(dest.root.slug, path.posix.join(dest.logicalPath, name));
+    return (await this.storage.ignoresCase(inside)) ?? (await this.storage.ignoresCase(dest)) ?? false;
+  }
+
+  /**
+   * Looks again, once their turn has come, whether names that were free when the task began still are: rclone writes
+   * over what has one without a word, and what a cancelled copy leaves is removed as the task's own.
+   */
+  private async assertStillFree(dest: SafePath, names: string[]): Promise<void> {
+    const now = names.length > 1 ? new FolderNames(await this.storage.entries(dest)) : null;
+    for (const name of names) {
+      if (now ? await this.storage.occupant(dest, name, now) : await this.storage.holds(dest, name)) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
+    }
+  }
+
+  /** The files two folders both have, as rclone names them, with everything the second one holds. Names are compared by their `key`. */
+  private async sharedFiles(srcFs: string, dstFs: string, key: (name: string) => string): Promise<{ files: string[]; held: Set<string> }> {
     const tree = async (fs: string) => (await this.storage.remote.client.call<{ list: RcloneItem[] }>("operations/list", { fs, remote: "", opt: { recurse: true } })).list;
     const [coming, there] = await Promise.all([tree(srcFs), tree(dstFs)]);
-    const files = new Set(there.filter((item) => !item.IsDir).map((item) => item.Path));
-    return { files: coming.filter((item) => !item.IsDir && files.has(item.Path)).map((item) => item.Path), held: new Set(there.map((item) => item.Path)) };
+    const files = new Set(there.filter((item) => !item.IsDir).map((item) => key(item.Path)));
+    return { files: coming.filter((item) => !item.IsDir && files.has(key(item.Path))).map((item) => item.Path), held: new Set(there.map((item) => key(item.Path))) };
   }
 
   /** `assertTargetOutsideSource` for locations that have no path on disk to compare. */
@@ -949,7 +974,7 @@ export class TaskService {
     }
 
     const archive = Readable.from(zipStream(entries(), options));
-    if (isRemote(target.root)) await this.storage.remote.write(target.root, target.logicalPath, archive);
+    if (isRemote(target.root)) await this.storage.remote.write(target.root, target.logicalPath, archive, { replace: false });
     else {
       const targetPath = target.absolutePath;
       try {
@@ -1162,7 +1187,7 @@ export class TaskService {
     const output = new PassThrough();
     const extraction = pipeline(input, bounded, output);
     try {
-      await this.storage.remote.write(dest.root, target, output);
+      await this.storage.remote.write(dest.root, target, output, { replace: false });
       await extraction;
     } catch (error) {
       input.destroy();
@@ -1411,13 +1436,15 @@ function transferFailure(error: unknown): unknown {
 }
 
 /** Gives each source that is to be kept beside its namesake a name neither the folder nor another source has. */
-function nameKept(landings: Landing[], there: Map<string, FolderEntry>): void {
-  const names = new Set([...there.keys(), ...landings.map((landing) => nfc(landing.name))]);
+function nameKept(landings: Landing[], there: FolderNames): void {
+  // Names that differ only in case count as one, as a volume that does not mind it cannot hold both.
+  const key = (name: string) => nfc(name).toLowerCase();
+  const names = new Set([...there.entries.map((entry) => entry.name), ...landings.map((landing) => landing.name)].map(key));
   for (const landing of landings) {
     if (landing.mode !== "keep") continue;
-    landing.name = freeName((candidate) => names.has(nfc(candidate)), nfc(landing.name), landing.directory);
+    landing.name = freeName((candidate) => names.has(key(candidate)), nfc(landing.name), landing.directory);
     landing.mode = "new";
-    names.add(landing.name);
+    names.add(key(landing.name));
   }
 }
 
