@@ -2577,6 +2577,8 @@ type ConvertSpec = {
 
 輸出先寫到暫存檔，完成後才改名到定位：本機位置是目的地資料夾裡的 `.kago-convert-*`（`isSystemFile` 會把它從列表藏起來，改名不必跨磁碟），遠端位置是 `/app-data/temp/convert`，完成後經 rclone 上傳。取消或失敗時暫存檔會刪除。
 
+ffmpeg 讀到一半就斷掉的來源也會以成功結束，所以改名之前先核對輸出（`assertWhole`）：ffmpeg 沒有回報輸入中斷，影片、音訊與 GIF 處理到的位置不比來源的結尾早超過 2 秒或 2%（取較大者），圖片的邊長不比應有的少一成以上。不符就是 `incomplete`，不留下輸出，也不動原檔。結尾只看檔頭寫明長度的容器，MP3、AAC 這類由 ffmpeg 估算的不比。HEIC 的大圖由許多小圖塊拼成，以 stream group 整張解出；ffmpeg 讀不出 stream group（7.1 以前）時算 `unsupported`。
+
 新檔名是來源的主檔名加上新的副檔名；目的地已有同名的檔案時加上 `(2)`、`(3)`，不覆蓋任何東西。
 
 ### 硬體加速
@@ -2686,6 +2688,7 @@ exists           目的地有東西擋著
 not_found        工作指的資料夾不見了
 unreachable      遠端位置沒有回應
 misconfigured    工作本身有誤（資料夾互相包含、不是資料夾、設定無法解析）
+incomplete       轉出來的內容比來源少（來源中斷，或沒能讀到結尾），原檔保留
 changed          來源在轉檔時被改動，原檔保留
 busy             另一個 task 正在寫這個檔案
 timeout          讀這個檔案花太久

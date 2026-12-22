@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Db } from "../db/db.js";
 import { detectConvertAccel, type ConvertAccel } from "../lib/convert-accel.js";
 import { readDeviceChoice, type DeviceChoice } from "../lib/hw-accel.js";
-import { usesHardware, convertArgs, convertSpecSchema, ConvertStopped, convertSupport, type ConvertSupport, jobConverts, outputHeight, probeMedia, remuxArgs, runFfmpeg, SUBTITLE_FORMATS, type ConvertSpec, type RemuxInput, type RemuxTrack } from "../lib/convert.js";
+import { assertWhole, usesHardware, convertArgs, convertSpecSchema, ConvertStopped, convertSupport, type ConvertSupport, jobConverts, outputHeight, probeMedia, remuxArgs, runFfmpeg, SUBTITLE_FORMATS, type ConvertSpec, type RemuxInput, type RemuxTrack } from "../lib/convert.js";
 import { AppError, errnoIs } from "../lib/errors.js";
 import { failureOf, type Failure } from "../lib/failure.js";
 import { MEDIA_FORMATS } from "../lib/ffmpeg-input.js";
@@ -493,19 +493,25 @@ export class ConvertService {
       const height = outputHeight(spec, probe);
       // What the file before this one was made at says nothing of this one.
       handle.pace(0, height);
+      let reached = 0;
+      const heard = (seconds: number) => {
+        reached = seconds;
+        count(probe.duration > 0 ? (stat.size * seconds) / probe.duration : 0);
+      };
       const encode = (gpu: ConvertAccel | null) =>
-        runFfmpeg(this.ffmpeg, convertArgs(spec, probe, input, partial, gpu), (seconds) => count(probe.duration > 0 ? (stat.size * seconds) / probe.duration : 0), handle.stopped, height === null ? undefined : (fps) => handle.pace(fps, height));
+        runFfmpeg(this.ffmpeg, convertArgs(spec, probe, input, partial, gpu), heard, handle.stopped, height === null ? undefined : (fps) => handle.pace(fps, height));
       if (!usesHardware(spec, accel)) await encode(null);
       else {
         // A file the GPU chokes on (an odd size, a profile the driver lacks) is still one the CPU can do.
         await encode(accel).catch((error: unknown) => {
-          if (error instanceof ConvertStopped) throw error;
+          if (error instanceof ConvertStopped || failureOf(error).code === "incomplete") throw error;
           logger.warn("hardware conversion failed; trying again in software", { path: source.logicalPath, device: accel.device });
           return encode(null);
         });
       }
       const made = await fsp.stat(partial);
       if (made.size === 0) throw new AppError(422, "This file couldn’t be converted", "CONVERT_FAILED");
+      assertWhole(spec, probe, await probeMedia(this.ffprobe, partial), reached);
       if (keepSmaller && made.size >= stat.size) {
         await fsp.rm(partial, { force: true });
         return { name: await this.copyOriginal(source, stat, folder, taken), copied: true, size: stat.size };

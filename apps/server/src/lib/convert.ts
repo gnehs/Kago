@@ -113,9 +113,30 @@ export type ProbedStream = {
   channels: number;
   /** A picture attached to the file, such as the cover of an album, and not something to watch. */
   attachedPic: boolean;
+  /** One piece of a larger picture, which is nothing on its own. */
+  piece: boolean;
+  /** How many seconds in it ends, or 0 where the file does not say. */
+  duration: number;
 };
 
-export type Probe = { duration: number; streams: ProbedStream[] };
+/** A picture kept as a grid of tiles, each a stream of its own, as a phone's HEIC is. `group` is what ffmpeg calls the whole of it. */
+export type PictureGrid = { group: number; width: number; height: number };
+
+export type Probe = {
+  /** The container, as ffmpeg names it. */
+  format: string;
+  duration: number;
+  streams: ProbedStream[];
+  grid: PictureGrid | null;
+};
+
+const positive = (value: number) => (Number.isFinite(value) && value > 0 ? value : 0);
+
+/** The seconds of a time said by the clock, as Matroska's tags do. */
+function clockSeconds(value: unknown): number {
+  const [, hours, minutes, seconds] = /^(\d+):(\d+):([\d.]+)$/.exec(String(value ?? "")) ?? [];
+  return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+}
 
 export async function probeMedia(ffprobe: string, input: string, formats = CONVERT_INPUT_FORMATS): Promise<Probe> {
   let raw: string;
@@ -132,6 +153,9 @@ export async function probeMedia(ffprobe: string, input: string, formats = CONVE
     throw new RunFailure(kind && kind !== "exists" ? kind : "unreadable", ffmpegDetail(complaint));
   }
   const data = JSON.parse(raw) as { format?: Record<string, unknown>; streams?: Array<Record<string, any>> };
+  const format = String(data.format?.format_name ?? "");
+  // Matroska says when a stream or the whole ends rather than how long it is, which differs in a file whose clock does not start at nothing.
+  const start = format.includes("matroska") ? positive(Number(data.format?.start_time)) : 0;
   const streams = (data.streams ?? []).map((stream): ProbedStream => {
     const rotation = Number((stream.side_data_list as Array<Record<string, unknown>> | undefined)?.find((side) => side.rotation !== undefined)?.rotation ?? 0);
     const turned = Math.abs(rotation) % 180 === 90;
@@ -145,12 +169,32 @@ export async function probeMedia(ffprobe: string, input: string, formats = CONVE
       height: Number(turned ? stream.width : stream.height) || 0,
       tenBit: Number(stream.bits_per_raw_sample) > 8 || /1[026](le|be)/.test(pixFmt),
       channels: Number(stream.channels) || 0,
-      attachedPic: Boolean(stream.disposition?.attached_pic || stream.disposition?.timed_thumbnails)
+      attachedPic: Boolean(stream.disposition?.attached_pic || stream.disposition?.timed_thumbnails),
+      piece: Boolean(stream.disposition?.dependent),
+      duration: positive(Number(stream.duration ?? clockSeconds(stream.tags?.DURATION)) - start)
     };
   });
-  const duration = Number(data.format?.duration);
-  return { duration: Number.isFinite(duration) && duration > 0 ? duration : 0, streams };
+  const pieces = streams.some((stream) => stream.type === "video" && stream.piece);
+  return { format, duration: positive(Number(data.format?.duration) - start), streams, grid: pieces ? await probeGrid(ffprobe, input, formats) : null };
 }
+
+/** The picture a file's tiles make up, or null when this ffprobe cannot tell, as one from before 7.1 cannot. Asked only of a file that has tiles. */
+async function probeGrid(ffprobe: string, input: string, formats: string[]): Promise<PictureGrid | null> {
+  type Group = { index?: number; type?: string; disposition?: { default?: number }; components?: Array<{ width?: number; height?: number }> };
+  try {
+    const { stdout } = await execFileAsync(ffprobe, ["-v", "error", "-print_format", "json", "-show_stream_groups", ...guardedProbe(input, formats)], { timeout: 60_000, maxBuffer: 32 * 1024 * 1024 });
+    // A photo can hold more than one grid, a map of its highlights beside the picture itself.
+    const grids = ((JSON.parse(stdout) as { stream_groups?: Group[] }).stream_groups ?? []).filter((group) => group.type === "Tile Grid");
+    const main = grids.find((group) => group.disposition?.default) ?? grids[0];
+    const size = main?.components?.[0];
+    return main?.index !== undefined && size?.width && size.height ? { group: main.index, width: size.width, height: size.height } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What a conversion takes for the file's picture. */
+const pictureOf = (probe: Probe) => probe.streams.find((stream) => stream.type === "video" && !stream.attachedPic);
 
 /** What each container takes as it is, without encoding again. Matroska takes anything. */
 const KEPT_VIDEO: Record<VideoFormat, string[] | null> = { mp4: ["h264", "hevc", "av1", "mpeg4", "vp9"], mov: ["h264", "hevc", "mpeg4", "prores", "mjpeg"], mkv: null, webm: ["vp8", "vp9", "av1"] };
@@ -198,7 +242,7 @@ export function convertArgs(spec: ConvertSpec, probe: Probe, input: string, outp
   const flags = ["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-progress", "pipe:1", "-nostats"];
   const head = [...flags, ...guardedInput(input, CONVERT_INPUT_FORMATS)];
   const kind = convertKindOf(spec.format);
-  const picture = probe.streams.find((stream) => stream.type === "video" && !stream.attachedPic);
+  const picture = pictureOf(probe);
   const sound = probe.streams.filter((stream) => stream.type === "audio");
   const tail = ["-f", MUXERS[spec.format]!, output];
 
@@ -223,16 +267,21 @@ export function convertArgs(spec: ConvertSpec, probe: Probe, input: string, outp
   }
 
   if (!picture) throw new AppError(422, "This file has no picture to convert", "CONVERT_NO_VIDEO");
+  // A tile would pass for the picture, and nothing would say it was not all of it.
+  if (picture.piece && (kind === "video" || !probe.grid)) throw new RunFailure("unsupported", null);
 
   if (kind === "image") {
     const format = spec.format as ImageFormat;
     const side = spec.height;
     // Held to its longest side, whichever way it lies.
     const fit = side ? [`scale=w='if(gte(iw,ih),min(iw,${side}),-1)':h='if(gte(iw,ih),-1,min(ih,${side}))':flags=lanczos`] : [];
+    const drawn = probe.grid && picture.piece ? `0:g:${probe.grid.group}` : `0:${picture.index}`;
     if (format === "gif") {
-      const filters = [...(spec.fps || probe.duration > 0 ? [`fps=${Math.min(spec.fps ?? 15, 50)}`] : []), ...fit, "split[a][b];[a]palettegen[p];[b][p]paletteuse"];
+      // Of a picture put together from tiles, the palette for all frames never gets to the filter that waits for it; one made for the frame does.
+      const palette = picture.piece ? "split[a][b];[a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1" : "split[a][b];[a]palettegen[p];[b][p]paletteuse";
+      const filters = [...(spec.fps || probe.duration > 0 ? [`fps=${Math.min(spec.fps ?? 15, 50)}`] : []), ...fit, palette];
       // What the filters make is what gets written; nothing else of the file is asked for.
-      return [...head, "-filter_complex", `[0:${picture.index}]${filters.join(",")}`, "-loop", "0", ...tail];
+      return [...head, "-filter_complex", `[${drawn}]${filters.join(",")}`, "-loop", "0", ...tail];
     }
     const quality = spec.quality ?? 85;
     const still: Record<Exclude<ImageFormat, "gif">, string[]> = {
@@ -243,7 +292,9 @@ export function convertArgs(spec: ConvertSpec, probe: Probe, input: string, outp
     };
     // What the AV1 encoder takes has sides of even length.
     const filters = [...fit, ...(format === "avif" ? ["scale=trunc(iw/2)*2:trunc(ih/2)*2"] : [])];
-    return [...head, "-map", `0:${picture.index}`, "-frames:v", "1", ...(filters.length ? ["-vf", filters.join(",")] : []), ...still[format], "-an", "-sn", "-dn", ...tail];
+    // Only a filter graph puts the tiles together.
+    const made = picture.piece ? ["-filter_complex", `[${drawn}]${filters.join(",") || "null"}[out]`, "-map", "[out]"] : ["-map", drawn, ...(filters.length ? ["-vf", filters.join(",")] : [])];
+    return [...head, ...made, "-frames:v", "1", ...still[format], "-an", "-sn", "-dn", ...tail];
   }
 
   const format = spec.format as VideoFormat;
@@ -368,9 +419,37 @@ export function remuxArgs(inputs: RemuxInput[], tracks: RemuxTrack[], options: {
 
 /** How tall the picture `convertArgs` makes of a video is, or null when the format is not a video. */
 export function outputHeight(spec: ConvertSpec, probe: Probe): number | null {
-  const picture = probe.streams.find((stream) => stream.type === "video" && !stream.attachedPic);
+  const picture = pictureOf(probe);
   if (convertKindOf(spec.format) !== "video" || !picture?.height) return null;
   return spec.height !== null && picture.height > spec.height ? even(spec.height) : picture.height;
+}
+
+/** Containers that say in their head how long they are. The length of any other is ffmpeg's guess, which can be far off. */
+const TIMED_FORMATS = words("mov matroska avi flac wav w64 asf flv aiff caf ape wv tta dsf gif mxf rm");
+
+/**
+ * Refuses a conversion that holds less than what it was made of. ffmpeg says all went well of a file that breaks off
+ * half way, and whoever asked for it may be about to throw the original away. `reached` is how far in ffmpeg said it
+ * got: a sound that sets in late comes out shorter than that.
+ */
+export function assertWhole(spec: ConvertSpec, source: Probe, made: Probe, reached: number): void {
+  const kind = convertKindOf(spec.format);
+  const picture = pictureOf(source);
+  if (kind === "image" && picture) {
+    const from = picture.piece && source.grid ? source.grid : picture;
+    const to = pictureOf(made);
+    const shrunk = spec.height === null ? 1 : Math.min(1, spec.height / Math.max(from.width, from.height, 1));
+    // Long side with long side, as a picture may be turned on the way. A frame its file crops comes out a little smaller than it is said to be.
+    const sides = (size: { width: number; height: number }) => [size.width, size.height].sort((a, b) => a - b);
+    const [wanted, got] = [sides(from), sides(to ?? { width: 0, height: 0 })];
+    if (wanted.some((side, index) => got[index]! < side * shrunk * 0.9 - 2)) throw new RunFailure("incomplete", null);
+  }
+  if ((kind === "image" && spec.format !== "gif") || !source.format.split(",").some((name) => TIMED_FORMATS.has(name))) return;
+  const sound = source.streams.filter((stream) => stream.type === "audio");
+  const carried = kind === "audio" ? sound.slice(0, 1) : kind === "image" ? [picture] : [picture, ...sound];
+  // By what is carried across: subtitles left behind may run on after the last picture.
+  const length = Math.max(0, ...carried.map((stream) => stream?.duration ?? 0)) || source.duration;
+  if (Math.max(made.duration, reached) < length - Math.max(2, length * 0.02)) throw new RunFailure("incomplete", null);
 }
 
 /** Thrown out of `runFfmpeg` when `stopped` said to give up. */
@@ -386,6 +465,7 @@ export function runFfmpeg(ffmpeg: string, args: string[], onSeconds: (seconds: n
     const child = spawn(ffmpeg, args, { stdio: ["ignore", "pipe", "pipe"] });
     let complaint = "";
     let cancelled = false;
+    let brokeOff: string | null = null;
     let pending = "";
     const watch = setInterval(() => {
       if (!stopped()) return;
@@ -404,7 +484,10 @@ export function runFfmpeg(ffmpeg: string, args: string[], onSeconds: (seconds: n
       }
     });
     child.stderr.setEncoding("utf8").on("data", (chunk: string) => {
-      complaint = (complaint + chunk).slice(-4000);
+      const heard = complaint + chunk;
+      // The input stopped being read before its end, as when a remote location drops the connection. ffmpeg makes do with what it got, and exits as if that were all.
+      brokeOff ??= /^.*Error during demuxing.*$/m.exec(heard)?.[0] ?? null;
+      complaint = heard.slice(-4000);
     });
     child.once("error", (error) => {
       clearInterval(watch);
@@ -413,9 +496,9 @@ export function runFfmpeg(ffmpeg: string, args: string[], onSeconds: (seconds: n
     child.once("close", (code) => {
       clearInterval(watch);
       if (cancelled) return reject(new ConvertStopped());
-      if (code === 0) return resolve();
+      if (code === 0 && brokeOff === null) return resolve();
       logger.warn("ffmpeg could not convert a file", { code, complaint: complaint.trim() });
-      reject(new RunFailure(classifyFfmpeg(complaint) ?? "unknown", ffmpegDetail(complaint)));
+      reject(code === 0 ? new RunFailure("incomplete", ffmpegDetail(brokeOff!)) : new RunFailure(classifyFfmpeg(complaint) ?? "unknown", ffmpegDetail(complaint)));
     });
   });
 }

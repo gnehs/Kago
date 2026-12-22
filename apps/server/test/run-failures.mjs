@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -85,6 +85,59 @@ test("a corrupt input is recorded as unreadable, with a detail that names no hos
   assert.deepEqual([run.converted, run.failed, run.skipped, run.error_code, run.error_detail], [1, 1, 0, null, null], "a run that failed only in a file has no run-level code");
   assert.equal(typeof run.began_at, "number");
   assert.ok(run.finished_at >= run.began_at);
+});
+
+const there = (file) => access(file).then(() => true, () => false);
+
+test("a video that stops short of its length is not converted, and its original is kept", { skip: !ffmpegInstalled && "ffmpeg is not installed" }, async (t) => {
+  const ws = await workspace(t);
+  const whole = path.join(ws.baseDir, "whole.mp4");
+  const made = spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=duration=20:size=64x64:rate=5", "-pix_fmt", "yuv420p", "-g", "5", "-movflags", "+faststart", "-y", whole]);
+  assert.equal(made.status, 0, String(made.stderr));
+  const bytes = await readFile(whole);
+  const cut = path.join(ws.inDir, "cut.mp4");
+  await writeFile(cut, bytes.subarray(0, Math.floor(bytes.length / 2)));
+  await utimes(cut, old, old);
+  await makeVideo(path.join(ws.inDir, "good.mp4"));
+  const { files } = await runJob(ws, { spec: { format: "mkv", videoCodec: "h264", hardware: false }, options: { after: "delete" } });
+  const failed = files.find((file) => file.path === "cut.mp4");
+  assert.deepEqual([failed.status, failed.error_code], ["failed", "incomplete"]);
+  assert.equal(await there(cut), true, "the original is still there");
+  assert.equal(await there(path.join(ws.outDir, "cut.mkv")), false, "half a video is not left as if it were whole");
+  assert.equal(files.find((file) => file.path === "good.mp4").status, "converted");
+  assert.equal(await there(path.join(ws.inDir, "good.mp4")), false, "one that came out whole is removed as asked");
+});
+
+test("a picture kept as a grid of tiles comes out whole", { skip: (!ffmpegInstalled && "ffmpeg is not installed") || (process.platform !== "darwin" && "only macOS can make one here") }, async (t) => {
+  const ws = await workspace(t);
+  const png = path.join(ws.baseDir, "large.png");
+  spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=size=1500x1000", "-frames:v", "1", "-y", png]);
+  const made = spawnSync("sips", ["-s", "format", "heic", png, "--out", path.join(ws.inDir, "photo.heic")]);
+  assert.equal(made.status, 0, String(made.stderr));
+  await utimes(path.join(ws.inDir, "photo.heic"), old, old);
+  const { files } = await runJob(ws, { spec: { format: "jpg" }, options: { after: "delete" } });
+  assert.equal(files[0].status, "converted", JSON.stringify(files[0]));
+  const size = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=width,height", "-of", "csv=p=0", path.join(ws.outDir, "photo.jpg")]);
+  assert.equal(String(size.stdout).trim(), "1500,1000");
+});
+
+test("a picture that comes out smaller than it is keeps its original", { skip: !ffmpegInstalled && "ffmpeg is not installed" }, async (t) => {
+  // ffmpeg is stood in for only when it writes the conversion: it makes a tile's worth of the picture and says all went well.
+  const stub = path.join(await mkdtemp(path.join(tmpdir(), "kago-stub.")), "ffmpeg");
+  await writeFile(stub, `#!/bin/sh\nfor last; do :; done\ncase "$last" in *.kago-convert-*) exec ffmpeg -v error -y -f lavfi -i testsrc=size=512x512 -frames:v 1 -f image2 -c:v mjpeg "$last";; esac\nexec ffmpeg "$@"\n`, { mode: 0o755 });
+  const before = process.env.FFMPEG_PATH;
+  process.env.FFMPEG_PATH = stub;
+  t.after(() => {
+    if (before === undefined) delete process.env.FFMPEG_PATH;
+    else process.env.FFMPEG_PATH = before;
+  });
+  const ws = await workspace(t);
+  const photo = path.join(ws.inDir, "photo.png");
+  spawnSync("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=size=1500x1000", "-frames:v", "1", "-y", photo]);
+  await utimes(photo, old, old);
+  const { files } = await runJob(ws, { spec: { format: "jpg" }, options: { after: "delete" } });
+  assert.deepEqual([files[0].status, files[0].error_code], ["failed", "incomplete"]);
+  assert.equal(await there(photo), true, "the original is still there");
 });
 
 test("a destination the server may not write to is recorded as permission", { skip: (!ffmpegInstalled && "ffmpeg is not installed") || (process.getuid?.() === 0 && "root is not held back by a read-only folder") }, async (t) => {

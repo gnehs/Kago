@@ -16,7 +16,7 @@ for (const entry of fs.readdirSync(src, { recursive: true, withFileTypes: true }
 }
 
 // What the server says when a request or a task fails reaches the interface in English and is translated there.
-const serverMessages = [String.raw`new AppError\(\s*\d+,\s*${literal}`, String.raw`\b(?:reason|error): ${literal}`, String.raw`\breason \?\? ${literal}`, String.raw`\berrorMessage = ${literal}`, String.raw`error\.message : ${literal}`];
+const serverMessages = [String.raw`new AppError\(\s*\d+,\s*${literal}`, String.raw`\b(?:reason|error): ${literal}`, String.raw`\bstatusCode: \d+, message: ${literal}`, String.raw`\breason \?\? ${literal}`, String.raw`\berrorMessage = ${literal}`, String.raw`error\.message : ${literal}`];
 for (const entry of fs.readdirSync(serverSrc, { recursive: true, withFileTypes: true })) {
   if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
   const text = fs.readFileSync(path.join(entry.parentPath, entry.name), "utf8");
