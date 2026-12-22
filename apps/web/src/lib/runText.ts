@@ -16,6 +16,7 @@ export const failureText: Record<RunFailureCode, { reason: string; advice: strin
   not_found: { reason: t("A folder or file this job uses is gone"), advice: t("Check that it still exists, or change the job’s settings.") },
   unreachable: { reason: t("The remote location didn’t answer"), advice: t("Check that it’s online and that its settings still work, then run it again.") },
   misconfigured: { reason: t("This job’s settings don’t work"), advice: t("Open its settings and check the folders and options.") },
+  source_empty: { reason: t("The source is empty, so the destination was left as it is"), advice: t("Check that the source’s disk or share is connected. If it’s meant to be empty, delete what’s at the destination yourself.") },
   incomplete: { reason: t("Only part of the file came out"), advice: t("The original was left alone. Check that it plays to its end, then run the job again.") },
   changed: { reason: t("The file changed while it was being converted"), advice: t("The original was left alone. Run the job again once the file has stopped changing.") },
   busy: { reason: t("Another task was writing this file"), advice: t("Run the job again when that task is done.") },

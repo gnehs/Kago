@@ -443,11 +443,12 @@ export type SyncRun = {
  * no_space: the disk (or the remote) is full or over quota. permission: the server's account, or the one a remote signs in with, may not do it, including a read-only folder.
  * exists: something is in the way at the destination. not_found: a folder the job names is gone. unreachable: a remote location did not answer.
  * misconfigured: the job itself is wrong (the folders overlap, a path is not a folder, the settings no longer parse).
+ * source_empty: a mirror found nothing at its source and something at its destination, which it would have deleted.
  * incomplete: what came out holds less than the file, which breaks off or could not be read to its end; the original was left alone.
  * changed: the source changed while it was converted, so it was left alone. busy: another task is writing it.
  * timeout: reading the file took too long. encoder_missing: this server's ffmpeg cannot make the chosen format, or is not installed. unknown: none of these.
  */
-export type RunFailureCode = "unreadable" | "unsupported" | "no_space" | "permission" | "exists" | "not_found" | "unreachable" | "misconfigured" | "incomplete" | "changed" | "busy" | "timeout" | "encoder_missing" | "unknown";
+export type RunFailureCode = "unreadable" | "unsupported" | "no_space" | "permission" | "exists" | "not_found" | "unreachable" | "misconfigured" | "source_empty" | "incomplete" | "changed" | "busy" | "timeout" | "encoder_missing" | "unknown";
 /** Why a run passed a file over: it changed within the last 20 seconds (a later run takes it), another task is writing it, or it failed before and has not changed since. */
 export type ConvertSkipReason = "too_new" | "busy" | "failed_earlier";
 

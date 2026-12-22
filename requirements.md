@@ -2484,6 +2484,8 @@ copy     複製新增與變更過的檔案，不刪除目的地的任何東西
 mirror   讓目的地與來源完全一致，會刪除來源已經沒有的項目
 ```
 
+來源最上層什麼都沒有（只剩系統檔案與 `.kago-*` 也算），而目的地有東西時，`mirror` 不執行，以 `source_empty` 失敗：空的來源多半是磁碟沒有掛載，照做會把備份永久刪光。試跑也一樣。
+
 `options.dryRun` 為 true 時是試跑：不變更任何東西，只留下一份「會變更什麼」的報告。
 
 `schedule`：
@@ -2533,7 +2535,7 @@ GET    /api/sync-jobs/:id/runs
 GET    /api/sync-jobs/:id/trial
 ```
 
-**失敗的原因。** 失敗的執行帶 `error_code` 與 `error_detail`（其餘為 null）：`error_code` 是失敗種類的代碼（見 §42-1 的 `RunFailureCode`，同步會用到 `permission`、`no_space`、`not_found`、`unreachable`、`misconfigured`、`unknown`），`error_detail` 是 rclone 最後一行有意義的話，已去掉路徑、位址與主機名稱。另有 `began_at`（離開佇列、開始執行的時間；`finished_at - began_at` 是花的時間）。原因寫在 `task_failures`，task 還在時從那裡讀，被下一次執行取代時複製到 `sync_runs`。同步沒有逐檔的結果，rclone 的錯誤只回報到整次執行。
+**失敗的原因。** 失敗的執行帶 `error_code` 與 `error_detail`（其餘為 null）：`error_code` 是失敗種類的代碼（見 §42-1 的 `RunFailureCode`，同步會用到 `permission`、`no_space`、`not_found`、`unreachable`、`misconfigured`、`source_empty`、`unknown`），`error_detail` 是 rclone 最後一行有意義的話，已去掉路徑、位址與主機名稱。另有 `began_at`（離開佇列、開始執行的時間；`finished_at - began_at` 是花的時間）。原因寫在 `task_failures`，task 還在時從那裡讀，被下一次執行取代時複製到 `sync_runs`。同步沒有逐檔的結果，rclone 的錯誤只回報到整次執行。
 
 ## 42-1. 轉檔
 
@@ -2688,6 +2690,7 @@ exists           目的地有東西擋著
 not_found        工作指的資料夾不見了
 unreachable      遠端位置沒有回應
 misconfigured    工作本身有誤（資料夾互相包含、不是資料夾、設定無法解析）
+source_empty     鏡像同步的來源是空的，目的地卻有東西（只有同步會用到）
 incomplete       轉出來的內容比來源少（來源中斷，或沒能讀到結尾），原檔保留
 changed          來源在轉檔時被改動，原檔保留
 busy             另一個 task 正在寫這個檔案

@@ -15,6 +15,7 @@ const KINDS: Record<RunFailureCode, { statusCode: number; message: string; code:
   not_found: { statusCode: 404, message: "Path not found", code: "PATH_NOT_FOUND" },
   unreachable: { statusCode: 502, message: "The remote location could not be reached", code: "REMOTE_FAILED" },
   misconfigured: { statusCode: 400, message: "This task’s settings are not valid", code: "TASK_MISCONFIGURED" },
+  source_empty: { statusCode: 409, message: "The source is empty, so nothing was deleted from the destination", code: "SYNC_SOURCE_EMPTY" },
   incomplete: { statusCode: 422, message: "Only part of this file could be converted", code: "CONVERT_INCOMPLETE" },
   changed: { statusCode: 409, message: "The file changed while it was converted", code: "CONVERT_SOURCE_CHANGED" },
   busy: { statusCode: 409, message: "This file is still being copied or moved by another task", code: "CONVERT_SOURCE_BUSY" },

@@ -215,6 +215,37 @@ test("a sync that fails says why, and keeps saying it once it is not the last ru
   assert.equal(earlier.error_code, "not_found", "the reason is kept when the run is no longer the last");
 });
 
+test("a mirror whose source is empty stops instead of emptying the destination", { skip: !rcloneInstalled && "rclone is not installed" }, async (t) => {
+  const ws = await workspace(t);
+  const endpoint = (folder) => ({ kind: "location", rootSlug: "media", path: folder });
+  const options = (dryRun) => ({ name: "Backup", source: endpoint("/in"), destination: endpoint("/out"), options: { mode: "mirror", dryRun } });
+  await writeFile(path.join(ws.outDir, "kept.txt"), "the only copy");
+  // What the system or Kago itself leaves in a folder is not what anyone keeps there.
+  for (const name of [".DS_Store", ".kago-upload-left"]) await writeFile(path.join(ws.inDir, name), "x");
+  const created = await ws.api.post("/api/sync-jobs", options(false));
+  assert.equal(created.statusCode, 200, JSON.stringify(created.json));
+  const run = async () => {
+    const task = await ws.waitTask((await ws.api.post(`/api/sync-jobs/${created.json.id}/run`)).json.id);
+    return { task, run: (await ws.api.get(`/api/sync-jobs/${created.json.id}/runs`)).json.find((item) => item.task_id === task.id) };
+  };
+  const first = await run();
+  assert.deepEqual([first.task.status, first.run.error_code], ["failed", "source_empty"]);
+  assert.equal(await readFile(path.join(ws.outDir, "kept.txt"), "utf8"), "the only copy");
+
+  assert.equal((await ws.api.put(`/api/sync-jobs/${created.json.id}`, options(true))).statusCode, 200);
+  assert.equal((await run()).run.error_code, "source_empty", "a trial run says what the real one would do");
+
+  assert.equal((await ws.api.put(`/api/sync-jobs/${created.json.id}`, options(false))).statusCode, 200);
+  await writeFile(path.join(ws.inDir, "new.txt"), "back again");
+  assert.equal((await run()).task.status, "done");
+  assert.equal(await there(path.join(ws.outDir, "new.txt")), true);
+  assert.equal(await there(path.join(ws.outDir, "kept.txt")), false, "a mirror still removes what its source no longer has");
+
+  // Nothing at either end is nothing to lose.
+  for (const dir of [ws.inDir, ws.outDir]) await rm(path.join(dir, "new.txt"));
+  assert.equal((await run()).task.status, "done");
+});
+
 test("a database from before reasons were kept upgrades in place and returns null for them", async (t) => {
   const ws = await workspace(t);
   const created = await ws.api.post("/api/convert-jobs", job);

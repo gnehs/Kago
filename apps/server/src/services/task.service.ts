@@ -20,7 +20,7 @@ import { topLevelNames, zipStream, type ZipEntry, type ZipOptions } from "../lib
 import { RcloneError, RcloneJobStopped, refusedForPermission, remoteFailure, type RcloneItem, type RcloneStats } from "../storage/rclone-client.js";
 import { classifyRclone, failureOf, RunFailure, trimDetail } from "../lib/failure.js";
 import { runRclone } from "../storage/rclone-daemon.js";
-import { isReservedName, REPLACE_PARTIAL, TRASH_FOLDER } from "../lib/system-files.js";
+import { isReservedName, isSystemFile, REPLACE_PARTIAL, TRASH_FOLDER } from "../lib/system-files.js";
 import { isRemote, joinFs, transferProgress } from "../storage/remote-storage.js";
 import type { TransferConflict } from "@kago/contract";
 import type { EventPublisher } from "../ws/events.js";
@@ -1214,11 +1214,18 @@ export class TaskService {
     return { source, destination };
   }
 
+  /** Whether a folder has something of anyone's in it, and not only what a system or Kago leaves there for itself. */
+  private async holdsAnything(folder: SafePath): Promise<boolean> {
+    return (await this.storage.names(folder)).some((name) => !isSystemFile(name));
+  }
+
   async runSync(task: FileTask, actor: Actor, progress: TaskProgress): Promise<void> {
     const spec = syncSpecOf(task);
     const { source, destination } = await this.assertSync(actor, spec);
     progress.show(source.logicalPath);
     const mirror = spec.options.mode === "mirror";
+    // A source with nothing in it is far more often a disk that is not mounted than a folder someone emptied, and a mirror of it deletes all there is at the destination for good.
+    if (mirror && !(await this.holdsAnything(source)) && (await this.holdsAnything(destination))) throw new RunFailure("source_empty", null);
     const stopped = () => progress.stopped();
     // rclone names what it carries from the folder the run starts in: the source.
     const onBytes = transferProgress((bytes) => progress.quiet.bytes(bytes), (carried) => progress.quiet.show(path.posix.join(source.logicalPath, carried)));
