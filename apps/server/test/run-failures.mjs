@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { access, chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -244,6 +244,21 @@ test("a mirror whose source is empty stops instead of emptying the destination",
   // Nothing at either end is nothing to lose.
   for (const dir of [ws.inDir, ws.outDir]) await rm(path.join(dir, "new.txt"));
   assert.equal((await run()).task.status, "done");
+});
+
+test("a sync leaves out what is half made, at either end", { skip: !rcloneInstalled && "rclone is not installed" }, async (t) => {
+  const ws = await workspace(t);
+  const endpoint = (folder) => ({ kind: "location", rootSlug: "media", path: folder });
+  await mkdir(path.join(ws.inDir, "sub", ".kago-copy-x"), { recursive: true });
+  await writeFile(path.join(ws.inDir, "sub", ".kago-copy-x", "half.bin"), "x");
+  await writeFile(path.join(ws.inDir, "sub", ".kago-upload-x"), "x");
+  await writeFile(path.join(ws.inDir, "sub", "whole.txt"), "whole");
+  await writeFile(path.join(ws.outDir, ".kago-upload-y"), "still arriving");
+  const created = await ws.api.post("/api/sync-jobs", { name: "Backup", source: endpoint("/in"), destination: endpoint("/out"), options: { mode: "mirror", dryRun: false } });
+  const task = await ws.waitTask((await ws.api.post(`/api/sync-jobs/${created.json.id}/run`)).json.id);
+  assert.equal(task.status, "done");
+  assert.deepEqual((await readdir(ws.outDir)).sort(), [".kago-upload-y", "sub"]);
+  assert.deepEqual(await readdir(path.join(ws.outDir, "sub")), ["whole.txt"]);
 });
 
 test("a database from before reasons were kept upgrades in place and returns null for them", async (t) => {

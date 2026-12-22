@@ -11,6 +11,7 @@ import { assertNameAvailable, keptName, nfc, sameNameIgnoringCase } from "../lib
 import { fileTagSchema, readFileTags, writeFileTags, type FileTag } from "../lib/file-tags.js";
 import { MAX_SQLITE_PAGE, sqliteOverview, sqliteRows } from "../lib/sqlite-preview.js";
 import { isPictureFormat, parseSubtitleName } from "../lib/subtitles.js";
+import { clearPartials, partialPath } from "../lib/partials.js";
 import { isSystemFile, UPLOAD_PARTIAL } from "../lib/system-files.js";
 import { Thumbnailer, type Crop, type ThumbnailSource } from "../lib/thumbnailer.js";
 import { listZipEntries } from "../lib/zip-archive.js";
@@ -1028,7 +1029,8 @@ export class FsService {
    * else, a watched folder's conversion least of all, takes it for a finished file.
    */
   private async receive(parent: SafePath, stream: NodeJS.ReadableStream): Promise<string> {
-    const temp = path.join(parent.absolutePath, `${UPLOAD_PARTIAL}${randomUUID()}`);
+    await clearPartials(parent.absolutePath);
+    const temp = partialPath(parent.absolutePath, UPLOAD_PARTIAL);
     await this.writeUploadStream(stream, fs.createWriteStream(temp, { flags: "wx", mode: 0o666 }), temp);
     return temp;
   }

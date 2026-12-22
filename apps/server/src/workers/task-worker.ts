@@ -24,6 +24,8 @@ type WorkerInput = {
   env: Env;
   lane: TaskLane;
   requests: SharedArrayBuffer;
+  /** Read by `lib/partials.ts`. */
+  runId: string;
 };
 
 type WorkerToMainMessage =
@@ -60,7 +62,8 @@ const preferences = new PreferenceService(db, roots, paths, parentEvents);
 const tasks = new TaskService(db, paths, permissions, audit, parentEvents, input.env.appDataDir, storage, preferences);
 
 let stopped = false;
-let running = false;
+let running: Promise<void> | null = null;
+let currentTaskId: string | null = null;
 let timer: NodeJS.Timeout | null = null;
 let failureCount = 0;
 
@@ -68,10 +71,7 @@ port.on("message", (message: { type?: string }) => {
   // A task has just been queued: without this it waits out the rest of the second the worker sleeps.
   if (message.type === "wake" && !running && failureCount === 0) schedule(0);
   if (message.type !== "stop") return;
-  stopped = true;
-  if (timer) clearTimeout(timer);
-  db.close();
-  process.exit(0);
+  void leave();
 });
 
 post({ type: "ready" });
@@ -80,6 +80,7 @@ schedule(0);
 if (input.lane === "files") {
   tidy();
   void tasks.trash.measureLeftover().catch(() => undefined);
+  void tasks.clearInterrupted().catch(() => undefined);
   setInterval(tidy, 60 * 60 * 1000).unref();
 }
 
@@ -92,12 +93,27 @@ function tidy(): void {
 function schedule(delayMs: number): void {
   if (stopped) return;
   if (timer) clearTimeout(timer);
-  timer = setTimeout(() => void tick(), delayMs);
+  timer = setTimeout(tick, delayMs);
 }
 
-async function tick(): Promise<void> {
+/** Lets go of the task at hand, which clears away what it had half made, and ends. Whoever asked waits only so long. */
+async function leave(): Promise<void> {
+  stopped = true;
+  if (timer) clearTimeout(timer);
+  if (currentTaskId) tasks.queue.transition(currentTaskId, "interrupt");
+  await running;
+  db.close();
+  process.exit(0);
+}
+
+function tick(): void {
   if (running || stopped) return;
-  running = true;
+  running = work().finally(() => {
+    running = null;
+  });
+}
+
+async function work(): Promise<void> {
   let task: FileTask | null = null;
   try {
     task = tasks.queue.claimNext(input.lane);
@@ -107,6 +123,7 @@ async function tick(): Promise<void> {
       return;
     }
 
+    currentTaskId = task.id;
     post({ type: "current", taskId: task.id });
     const user = auth.getUser(task.created_by);
     await tasks.runTask(task, {
@@ -129,7 +146,7 @@ async function tick(): Promise<void> {
     post({ type: "log", level: "error", message: "task worker tick failed", data: serializeError(error) });
     schedule(delayMs);
   } finally {
-    running = false;
+    currentTaskId = null;
   }
 }
 

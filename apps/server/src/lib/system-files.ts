@@ -10,6 +10,9 @@ export const TRASH_FOLDER = ".kago-trash";
 /** How a conversion names the file it is still writing, beside where the finished one will lie. */
 export const CONVERT_PARTIAL = ".kago-convert-";
 
+/** How a copy, an archive or an extracted file is named, beside where it will lie, until it is whole. */
+export const COPY_PARTIAL = ".kago-copy-";
+
 /** How a copy or move names what is to take another's place, beside it, until it has arrived whole. */
 export const REPLACE_PARTIAL = ".kago-replace-";
 

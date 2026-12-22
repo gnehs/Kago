@@ -6,6 +6,7 @@ import { AppError, errnoIs } from "../lib/errors.js";
 import { id, now } from "../lib/ids.js";
 import type { TrashItem, TrashKind } from "@kago/contract";
 import { bytesToCarry, limiter, measureTree, movePath, onAnotherDisk, removeTree, type FileHooks, type Found } from "../lib/tree-ops.js";
+import { clearPartials } from "../lib/partials.js";
 import { TRASH_FOLDER } from "../lib/system-files.js";
 import { isRemote } from "../storage/remote-storage.js";
 import type { EventPublisher } from "../ws/events.js";
@@ -248,6 +249,12 @@ export class TrashService {
       const root = await this.paths.resolveRootById(item.original_root_id, "/").then((safe) => safe.root, () => null);
       if (root && !isRemote(root) && this.dirOf(root, item.trash_path)) this.measureLater(item.id, item.trash_path, item.deleted_by);
     }
+  }
+
+  /** Removes what was still being copied into the trash of a location when an earlier run of the server ended. */
+  async clearPartials(): Promise<void> {
+    const local = rows<Root>(this.db.prepare("SELECT * FROM roots WHERE provider = 'local' AND readonly = 0").all());
+    for (const folder of [path.join(this.appDataDir, "trash"), ...local.map((root) => path.join(root.base_path, TRASH_FOLDER))]) await clearPartials(folder);
   }
 
   /** Resolves once every folder queued for measuring has been measured or given up, and whoever is to hear of it has been told. */

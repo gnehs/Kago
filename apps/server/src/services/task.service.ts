@@ -6,6 +6,7 @@ import { pipeline } from "node:stream/promises";
 import yauzl from "yauzl";
 import { z } from "zod";
 import type { Db } from "../db/db.js";
+import { rows } from "../db/db.js";
 import { ConvertStopped } from "../lib/convert.js";
 import { AppError, errnoIs, fileSystemRefusal } from "../lib/errors.js";
 import { fileRefSchema } from "../lib/file-ref.js";
@@ -20,7 +21,8 @@ import { topLevelNames, zipStream, type ZipEntry, type ZipOptions } from "../lib
 import { RcloneError, RcloneJobStopped, refusedForPermission, remoteFailure, type RcloneItem, type RcloneStats } from "../storage/rclone-client.js";
 import { classifyRclone, failureOf, RunFailure, trimDetail } from "../lib/failure.js";
 import { runRclone } from "../storage/rclone-daemon.js";
-import { isReservedName, isSystemFile, REPLACE_PARTIAL, TRASH_FOLDER } from "../lib/system-files.js";
+import { clearPartials, writeWhole } from "../lib/partials.js";
+import { isReservedName, isSystemFile, KAGO_PREFIX, REPLACE_PARTIAL } from "../lib/system-files.js";
 import { isRemote, joinFs, transferProgress } from "../storage/remote-storage.js";
 import type { TransferConflict } from "@kago/contract";
 import type { EventPublisher } from "../ws/events.js";
@@ -308,6 +310,24 @@ export class TaskService {
     }
   }
 
+  /**
+   * Removes what tasks an earlier run cut short left half made where they were writing, which is hidden and may be
+   * large. Deeper in a folder that was merged into, it goes the next time something is written there.
+   */
+  async clearInterrupted(): Promise<void> {
+    await this.trash.clearPartials();
+    const left = rows<{ type: string; destination: string }>(
+      this.db
+        .prepare("SELECT DISTINCT type, destination FROM tasks WHERE status = 'interrupted' AND type IN ('copy', 'move', 'compress', 'extract') AND destination IS NOT NULL ORDER BY finished_at DESC LIMIT 200")
+        .all()
+    );
+    for (const { type, destination } of left) {
+      const at = JSON.parse(destination) as { rootSlug: string; path: string };
+      const folder = await this.paths.resolveExisting(at.rootSlug, type === "compress" ? path.posix.dirname(at.path) : at.path).catch(() => null);
+      if (folder && !isRemote(folder.root) && !folder.root.readonly) await clearPartials(folder.absolutePath);
+    }
+  }
+
   /** What is in a folder, once any replacement cut short in it has been put right. */
   private async entries(folder: SafePath): Promise<FolderNames> {
     let found: FolderEntry[];
@@ -316,6 +336,7 @@ export class TaskService {
       // Each listing is a round trip, so the folder is listed again only when a replacement had to be put right.
       found = (await recoverRemoteReplaced(this.storage.remote, folder, listed, LOADED_AT)) ? await this.storage.entries(folder) : listed;
     } else {
+      await clearPartials(folder.absolutePath);
       await recoverReplaced(folder.absolutePath, LOADED_AT);
       found = await this.storage.entries(folder);
     }
@@ -976,15 +997,8 @@ export class TaskService {
     const archive = Readable.from(zipStream(entries(), options));
     if (isRemote(target.root)) await this.storage.remote.write(target.root, target.logicalPath, archive, { replace: false });
     else {
-      const targetPath = target.absolutePath;
-      try {
-        await pipeline(archive, createWriteStream(targetPath, { flags: "wx" }));
-      } catch (error) {
-        // A file that was in the way is someone's, not a half-written archive.
-        if (errnoIs(error, "EEXIST")) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
-        await fsp.rm(targetPath, { force: true });
-        throw error;
-      }
+      await clearPartials(path.dirname(target.absolutePath));
+      await writeWhole(target.absolutePath, (partial) => pipeline(archive, createWriteStream(partial, { flags: "wx" })));
     }
   }
 
@@ -1152,14 +1166,7 @@ export class TaskService {
         else done(null, chunk);
       }
     });
-    try {
-      await pipeline(await this.openZipEntry(zip, entry, password), bounded, createWriteStream(target, { flags: "wx", mode: 0o666 }));
-    } catch (error) {
-      // A volume that does not mind the case can hold the name under another spelling, which is not ours to take away.
-      if (errnoIs(error, "EEXIST")) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
-      await fsp.rm(target, { force: true });
-      throw error;
-    }
+    await writeWhole(target, async (partial) => pipeline(await this.openZipEntry(zip, entry, password), bounded, createWriteStream(partial, { flags: "wx", mode: 0o666 })));
     return written;
   }
 
@@ -1263,8 +1270,8 @@ export class TaskService {
     let total = 0;
     // Where times cannot be kept, a file of the same size is taken to have changed when the source's is the newer.
     const byAge = isRemote(destination.root) && (await this.storage.remote.keepsNoTimes(destination.root));
-    // A remote location's trash is Kago's own business at either end.
-    const excluded = [`/${TRASH_FOLDER}/**`, `/*/${TRASH_FOLDER}/**`];
+    // The trash, and what is half made, is Kago's own business at either end.
+    const excluded = [`${KAGO_PREFIX}*`, `${KAGO_PREFIX}*/**`];
     try {
       if (trial) {
         await runRclone(

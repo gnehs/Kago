@@ -10,6 +10,7 @@ import { giveWay } from "./give-way.js";
 import { nfc, sameName } from "./filename.js";
 import { id } from "./ids.js";
 import { logger } from "./logger.js";
+import { clearPartials, renameFree, writeWhole } from "./partials.js";
 import { REPLACE_PARTIAL } from "./system-files.js";
 import { liesWithin, type SafePath } from "../services/path.service.js";
 import type { RemoteEntry, RemoteStorage } from "../storage/remote-storage.js";
@@ -70,6 +71,7 @@ export class StoredNames {
   private async load(folder: string): Promise<Map<string, string>> {
     let names = this.folders.get(folder);
     if (!names) {
+      await clearPartials(folder);
       await recoverReplaced(folder, this.loadedAt);
       const entries = await fsp.readdir(folder).catch((error: unknown) => {
         if (errnoIs(error, "ENOENT")) return [] as string[];
@@ -325,13 +327,19 @@ async function copyFileContent(sourcePath: string, targetPath: string, stat: Sta
 /** A file or folder of a source that a copy carried, as it was when it was read. */
 type Copied = { path: string; stat: Stats };
 
+/** Copies a file or folder to a target that did not exist before, which has its name only once all of it is there. */
+export async function copyTree(sourcePath: string, targetPath: string, onBytes: (bytes: number) => void, onFile?: FileHooks, copied?: Copied[]): Promise<void> {
+  await fsp.mkdir(path.dirname(targetPath), { recursive: true });
+  await writeWhole(targetPath, (partial) => copyInPlace(sourcePath, partial, onBytes, onFile, copied));
+}
+
 /**
- * Copies a file or folder to a target that did not exist before, several files at a time.
+ * Copies a file or folder straight to `targetPath`, several files at a time.
  * The first thing to go wrong stops the rest, and the copy fails once all of them have stopped. A failed copy
  * removes what it made of the target, and never a target that was there before it, as one merged into is.
  * Each file and folder carried is told to `copied`, for a move to take away only those.
  */
-export async function copyTree(sourcePath: string, targetPath: string, onBytes: (bytes: number) => void, onFile?: FileHooks, copied?: Copied[]): Promise<void> {
+async function copyInPlace(sourcePath: string, targetPath: string, onBytes: (bytes: number) => void, onFile?: FileHooks, copied?: Copied[]): Promise<void> {
   const limit = await treeLimiter(sourcePath, targetPath);
   const stop = new AbortController();
   let failure: unknown;
@@ -373,7 +381,6 @@ export async function copyTree(sourcePath: string, targetPath: string, onBytes: 
       stop.abort();
     }
   };
-  await fsp.mkdir(path.dirname(targetPath), { recursive: true });
   const name = path.basename(sourcePath);
   await visit(sourcePath, targetPath, (await readFileTags(path.dirname(sourcePath), [name])).get(name) ?? []);
   if (!stop.signal.aborted) return;
@@ -416,7 +423,7 @@ export async function replacePath(
     if (!renamed) {
       const copied: Copied[] = [];
       if (move) await beforeCopy?.();
-      await copyTree(sourcePath, arriving, onBytes, onFile, copied);
+      await copyInPlace(sourcePath, arriving, onBytes, onFile, copied);
       await swapIn(arriving, occupant, aside, targetPath);
       await fsp.rm(staging, { recursive: true, force: true });
       if (move) await removeCopied(copied);
@@ -616,17 +623,6 @@ export async function movePath(sourcePath: string, targetPath: string, onBytes: 
   await copyTree(sourcePath, targetPath, onBytes, onFile, copied);
   await removeCopied(copied);
   return true;
-}
-
-/**
- * Renames, but never over something else. A rename takes the place of a file that is in the way without a word, and
- * a volume that does not mind the case, or a name that was free when the task started, can put one there. Only the
- * entry itself may answer to the new name, as it does when no more than its spelling changes.
- */
-async function renameFree(from: string, to: string): Promise<void> {
-  const [moving, there] = await Promise.all([fsp.lstat(from), fsp.lstat(to).catch(() => null)]);
-  if (there && (there.dev !== moving.dev || there.ino !== moving.ino)) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
-  await fsp.rename(from, to);
 }
 
 /**

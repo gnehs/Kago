@@ -26,7 +26,7 @@ export const taskTransitions = {
   settle: { from: ["cancelling"], to: "cancelled", tell: ["status", "finished_at"] },
   done: { from: ["running"], to: "done", outcome: true, tell: "task.done" },
   fail: { from: ["running"], to: "failed", outcome: true, tell: "task.failed" },
-  // Only at startup, before anyone can listen.
+  // As the server stops, and at startup for what it had no time to: nobody is there to listen.
   interrupt: { from: ["running"], to: "interrupted", tell: null }
 } as const satisfies Record<string, Transition>;
 

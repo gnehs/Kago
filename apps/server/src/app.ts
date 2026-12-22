@@ -208,8 +208,13 @@ export async function buildApp(env: Env) {
     });
   }
 
-  app.addHook("onClose", async () => {
+  // Before connections are waited for: a client that has gone silent would hold the server up. Nothing that takes time
+  // may be done here, as @fastify/websocket calls back twice and Fastify then goes on without waiting for this hook.
+  app.addHook("preClose", (done) => {
     events.close();
+    done();
+  });
+  app.addHook("onClose", async () => {
     await Promise.all(workers.map((worker) => worker.stop()));
     sync.stop();
     convertJobs.stop();

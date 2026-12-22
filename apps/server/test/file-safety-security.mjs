@@ -84,11 +84,11 @@ async function chmodAll(dir) {
   for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) if (entry.isDirectory()) await chmodAll(path.join(dir, entry.name));
 }
 
-/** Puts a file at `target` just before a write opens it, as another writer, or another spelling on a volume that does not mind the case, does. */
-function takenBeforeOpen(t, target, content) {
+/** Puts a file at `target` as something is being written beside it to take that name, as another writer, or another spelling on a volume that does not mind the case, does. */
+function takenMeanwhile(t, target, content) {
   const open = fs.open;
   fs.open = (file, ...rest) => {
-    if (String(file) === target) fs.writeFileSync(target, content);
+    if (path.dirname(String(file)) === path.dirname(target) && path.basename(String(file)).startsWith(".kago-copy-")) fs.writeFileSync(target, content);
     return open(file, ...rest);
   };
   t.after(() => {
@@ -318,13 +318,13 @@ test("an archive or an extracted file that finds its name taken leaves the file 
   await writeFile(path.join(family, "pack", "README.txt"), "from zip");
   assert.equal((await run("compress", [{ rootSlug: "family", path: "/pack/README.txt" }], { rootSlug: "family", path: "/a.zip" })).status, "done");
 
-  takenBeforeOpen(t, path.join(family, "Archive.zip"), "precious archive");
+  takenMeanwhile(t, path.join(family, "Archive.zip"), "precious archive");
   const compressed = await run("compress", [{ rootSlug: "family", path: "/pack/README.txt" }], { rootSlug: "family", path: "/Archive.zip" });
   assert.equal(compressed.status, "failed");
   assert.equal(await read(path.join(family, "Archive.zip")), "precious archive");
 
   await mkdir(path.join(family, "dest"));
-  takenBeforeOpen(t, path.join(family, "dest", "README.txt"), "precious readme");
+  takenMeanwhile(t, path.join(family, "dest", "README.txt"), "precious readme");
   const extracted = await run("extract", [{ rootSlug: "family", path: "/a.zip" }], { rootSlug: "family", path: "/dest" });
   assert.equal(extracted.status, "failed");
   assert.match(extracted.error_message, /already exists/);

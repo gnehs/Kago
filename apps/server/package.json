@@ -18,6 +18,7 @@
     "test:video": "node --import tsx --test test/panorama.mjs",
     "test:tasks": "node --import tsx --test test/task-status.mjs test/task-kinds.mjs test/task-current-file.mjs test/give-way.mjs test/disk-kind.mjs",
     "test:jobs": "node test/build.mjs && node --test test/job-runs.mjs test/run-failures.mjs test/remote-case.mjs",
+    "test:restart": "node test/build.mjs && node --test test/restart.mjs",
     "start": "node dist/main.js",
     "recover": "node dist/recover.js"
   },

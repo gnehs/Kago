@@ -1,7 +1,9 @@
+import { once } from "node:events";
 import { Worker } from "node:worker_threads";
 import type { Env } from "../config/env.js";
 import { requestsUnderWay } from "../lib/give-way.js";
 import { logger } from "../lib/logger.js";
+import { RUN_ID } from "../lib/partials.js";
 import type { TaskLane } from "../services/task-kinds.js";
 import type { TaskQueue } from "../services/task-queue.js";
 import type { EventHub, ServerEvent } from "../ws/events.js";
@@ -11,6 +13,9 @@ type WorkerToMainMessage =
   | { type: "event"; event: ServerEvent }
   | { type: "current"; taskId: string | null }
   | { type: "log"; level: "info" | "warn" | "error"; message: string; data?: unknown };
+
+/** How long a worker may take to clear away what its task had half made. Docker kills a server ten seconds after asking it to stop. */
+const leaveMs = 5000;
 
 export class WorkerManager {
   private worker: Worker | null = null;
@@ -41,10 +46,12 @@ export class WorkerManager {
     }
 
     const worker = this.worker;
+    const busy = this.currentTaskId !== null;
     this.worker = null;
     this.currentTaskId = null;
     if (!worker) return;
     worker.postMessage({ type: "stop" });
+    if (busy) await once(worker, "exit", { signal: AbortSignal.timeout(leaveMs) }).catch(() => undefined);
     await worker.terminate();
   }
 
@@ -57,7 +64,7 @@ export class WorkerManager {
     this.restartTimer = null;
     const worker = new Worker(workerEntryUrl(), {
       name: `kago-task-worker-${this.lane}`,
-      workerData: { env: this.env, lane: this.lane, requests: requestsUnderWay() }
+      workerData: { env: this.env, lane: this.lane, requests: requestsUnderWay(), runId: RUN_ID }
     });
     this.worker = worker;
     this.currentTaskId = null;
