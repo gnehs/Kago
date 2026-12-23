@@ -491,6 +491,20 @@ export function VideoPreview({
     </>
   );
 
+  const failure = status === "error" ? <PlaybackFailure kind={errorKind} onRetry={retry} onDownload={() => triggerDownload(downloadUrl(rootSlug, path))} /> : null;
+  const sidePanel = playlistOpen && onNavigate ? (
+    <VideoPlaylist
+      id={playlistId}
+      videos={videos}
+      currentPath={path}
+      loading={!folder.isError && (folder.isPending || folder.data?.partial === true)}
+      error={folder.isError}
+      onSelect={(item) => { if (item.path !== path) onNavigate(item); }}
+      returnFocus={() => videoRef.current?.parentElement?.focus({ preventScroll: true })}
+      onClose={closePlaylist}
+    />
+  ) : panel === "info" && infoGroups.length > 0 ? <VideoInfoPanel groups={infoGroups} onClose={() => setPanel(null)} /> : null;
+
   return (
       <VideoPlayer
         videoRef={videoRef}
@@ -502,23 +516,7 @@ export function VideoPreview({
         hdr={hdr || (height === null && sourceHdr !== null && screenHdr)}
         notice={status === "preparing" ? t("Transcoding…") : null}
         renderSettings={renderSettings}
-        overlay={(
-          <>
-            {status === "error" ? <PlaybackFailure kind={errorKind} onRetry={retry} onDownload={() => triggerDownload(downloadUrl(rootSlug, path))} /> : null}
-            {playlistOpen && onNavigate ? (
-          <VideoPlaylist
-            id={playlistId}
-            videos={videos}
-            currentPath={path}
-            loading={!folder.isError && (folder.isPending || folder.data?.partial === true)}
-            error={folder.isError}
-            onSelect={(item) => { if (item.path !== path) onNavigate(item); }}
-            returnFocus={() => videoRef.current?.parentElement?.focus({ preventScroll: true })}
-            onClose={closePlaylist}
-          />
-        ) : panel === "info" && infoGroups.length > 0 ? <VideoInfoPanel groups={infoGroups} onClose={() => setPanel(null)} /> : null}
-          </>
-        )}
+        overlay={failure || sidePanel ? <>{failure}{sidePanel}</> : null}
         onInfo={infoGroups.length > 0 ? toggleInfo : undefined}
         onAspect={onAspect}
         onLoadedData={() => setStatus((current) => current === "error" ? current : "idle")}

@@ -86,7 +86,10 @@ export function VideoPlayer({
   hdr?: boolean;
   /** The quality menu, given where to mount its popup and a way to keep the controls up while it is open. */
   renderSettings?: (slot: SettingsSlot) => ReactNode;
-  /** Something laid over the picture that goes wherever the player goes: fullscreen, or a floating window. */
+  /**
+   * Something laid over the picture that goes wherever the player goes: fullscreen, or a floating window.
+   * The controls stay up as long as there is one, so pass null, not an empty fragment, when there is nothing to lay.
+   */
   overlay?: ReactNode;
   /** Shows or hides what is known about the video; the player only lends it a shortcut. */
   onInfo?: () => void;
