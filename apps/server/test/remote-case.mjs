@@ -70,8 +70,9 @@ test("a file is not put over one whose name differs only in case", { skip }, asy
   assert.equal(await readFile(path.join(at.far, "report.txt"), "utf8"), "theirs");
   assert.equal(await readFile(path.join(at.far, "Report 2.txt"), "utf8"), "mine");
   assert.equal((await at.carry(at.near("Report.txt"), { "Report.txt": "replace" })).status, "done");
-  assert.equal(await readFile(path.join(at.far, "report.txt"), "utf8"), "mine");
-  assert.deepEqual((await readdir(at.far)).filter((name) => name.startsWith(".kago")), []);
+  // What replaces a file brings its own spelling of the name, and is all that is left of the two.
+  assert.deepEqual((await readdir(at.far)).sort(), ["Report 2.txt", "Report.txt"]);
+  assert.equal(await readFile(path.join(at.far, "Report.txt"), "utf8"), "mine");
 });
 
 test("an upload is refused where its name is taken in another case", { skip }, async (t) => {
