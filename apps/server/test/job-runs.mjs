@@ -21,7 +21,7 @@ async function server(t) {
   await writeFile(path.join(dataDir, "media", "in", "note.txt"), "note");
   const app = await buildApp(testEnv({ dataDir, appDataDir }));
   await app.ready();
-  const store = new DatabaseSync(path.join(appDataDir, "app.db"));
+  const store = new DatabaseSync(path.join(appDataDir, "app.db"), { timeout: 5000 });
   t.after(async () => {
     store.close();
     await app.close();
@@ -37,18 +37,26 @@ async function server(t) {
     store.prepare("INSERT INTO tasks (id, type, status, created_by, sources_json, created_at, updated_at, job_id) SELECT ?, ?, 'paused', id, '[]', 0, 0, ? FROM users LIMIT 1").run(id, type, jobId);
     return id;
   };
-  return { api, store, runsOf, waitTask, waitingRun };
+  /** Sends requests at once. A run they queue waits until all are answered: one that finished sooner would rightly let another start. */
+  const atOnce = async (send) => {
+    store.exec("CREATE TRIGGER hold_runs AFTER INSERT ON tasks BEGIN UPDATE tasks SET status = 'paused' WHERE id = NEW.id; END");
+    const responses = await Promise.all(send());
+    store.exec("DROP TRIGGER hold_runs");
+    for (const { json } of responses.filter((response) => response.statusCode === 200)) assert.equal((await api.post(`/api/tasks/${json.id}/resume`)).statusCode, 200);
+    return responses;
+  };
+  return { api, store, runsOf, waitTask, waitingRun, atOnce };
 }
 
 const statuses = (responses) => responses.map((response) => response.statusCode).sort();
 
 async function oneRunAtATime(t, { kind, type, busy, create }) {
-  const { api, store, runsOf, waitTask, waitingRun } = await server(t);
+  const { api, store, runsOf, waitTask, waitingRun, atOnce } = await server(t);
   const job = await api.post(`/api/${kind}`, create);
   assert.equal(job.statusCode, 200, JSON.stringify(job.json));
   const jobId = job.json.id;
 
-  const asked = await Promise.all(Array.from({ length: 6 }, () => api.post(`/api/${kind}/${jobId}/run`)));
+  const asked = await atOnce(() => Array.from({ length: 6 }, () => api.post(`/api/${kind}/${jobId}/run`)));
   assert.deepEqual(statuses(asked), [200, 409, 409, 409, 409, 409], "six asks at once start the job once");
   for (const refused of asked.filter((response) => response.statusCode === 409)) assert.equal(refused.json.code, busy);
   const first = asked.find((response) => response.statusCode === 200).json;
@@ -74,7 +82,7 @@ async function oneRunAtATime(t, { kind, type, busy, create }) {
   // A run whose job is gone is queued again as the plain task it was, and is still held to one at a time.
   assert.equal((await api.delete(`/api/${kind}/${jobId}`)).statusCode, 200);
   store.prepare("UPDATE tasks SET status = 'failed' WHERE id = ?").run(again.json.id);
-  const orphans = await Promise.all([api.post(`/api/tasks/${again.json.id}/retry`), api.post(`/api/tasks/${again.json.id}/retry`)]);
+  const orphans = await atOnce(() => [api.post(`/api/tasks/${again.json.id}/retry`), api.post(`/api/tasks/${again.json.id}/retry`)]);
   assert.deepEqual(statuses(orphans), [200, 409]);
   assert.equal(orphans.find((response) => response.statusCode === 409).json.code, "JOB_ALREADY_RUNNING");
   const orphan = orphans.find((response) => response.statusCode === 200).json;
