@@ -1,7 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useFetchMediaInfo } from "@/api/hooks";
+import { isVideoType } from "@/lib/format";
 import { fileWindows, useWorkspaceStore } from "@/stores/workspace";
 import type { FileItem, FolderWindow } from "@/types/kago";
 import type { FileColumn } from "./FileList";
+import { prepareSession } from "./videoSession";
 
 const store = useWorkspaceStore.getState;
 
@@ -10,6 +13,9 @@ const store = useWorkspaceStore.getState;
  * `items` is the list the keyboard moves through; `columns` is set in the column view.
  */
 export function useItemInteractions(win: FolderWindow, items: FileItem[], columns: FileColumn[] | null, navigate: (logicalPath: string) => void) {
+  const mediaInfo = useFetchMediaInfo();
+  /** The video last clicked, the only one worth making a stream ready for. */
+  const selected = useRef<string | null>(null);
   const [anchorPath, setAnchorPath] = useState<string | null>(null);
   const [menuItem, setMenuItem] = useState<FileItem | null>(null);
   // After a finger has rested on an item, each tap picks an item out or puts it back, until none is left.
@@ -42,7 +48,20 @@ export function useItemInteractions(win: FolderWindow, items: FileItem[], column
     }
     setAnchorPath(item.path);
     if (event.metaKey || event.ctrlKey) toggleItem(item, among);
-    else store().selectItems(win.id, [item.path]);
+    else {
+      store().selectItems(win.id, [item.path]);
+      // The first click of a double click: by the second, what the player has to know first is on its way.
+      if (item.kind === "file" && isVideoType(item.type)) {
+        selected.current = item.path;
+        void mediaInfo(win.rootSlug, item).then(
+          (media) => {
+            if (selected.current === item.path) prepareSession(win.rootSlug, item.path, item.mtime, media);
+          },
+          // Whoever opens it is told.
+          () => undefined
+        );
+      }
+    }
   }
 
   function toggleItem(item: FileItem, among: FileItem[]) {

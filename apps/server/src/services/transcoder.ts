@@ -47,6 +47,8 @@ type Session = {
   head: number;
   paused: boolean;
   lastRequested: number;
+  /** Begun for a video that has not been opened yet: no more than its opening is encoded until a player asks. */
+  ahead: boolean;
   pruned: number;
   lastAccess: number;
   prewarmRevision: number;
@@ -57,7 +59,8 @@ type Session = {
 type PrewarmRequest = { sessionId: string; actorId: string; index: number; revision: number; queuedAt: number };
 type PrewarmJob = PrewarmRequest & { dir: string; proc: ChildProcess; cancelled: boolean; initBytes: Buffer | null };
 
-export const SEGMENT_SECONDS = 6;
+/** A player shows nothing before it has a whole segment, so their length is most of the wait when a video is opened or sought in. */
+export const SEGMENT_SECONDS = 2;
 const MAX_KBPS: Record<number, number> = { 2160: 16000, 1440: 10000, 1080: 6000, 720: 3000, 480: 1500, 360: 800 };
 const SESSIONS_PER_ACTOR = 3;
 /** ffmpeg stops when nobody has asked for a segment this long; the session itself outlives it so a paused player can resume. */
@@ -72,8 +75,14 @@ const PREWARM_CACHE_TTL_MS = 60_000;
 const PREWARM_SEGMENTS = 2;
 const PREWARM_QUEUE_LIMIT = 8;
 /** ffmpeg is suspended once it is this many segments ahead of the player, and resumed when the lead halves. */
-const THROTTLE_AHEAD = 20;
-const KEEP_BEHIND = 10;
+const THROTTLE_AHEAD = 120 / SEGMENT_SECONDS;
+/** And how many are made of a video that has not been opened yet. */
+const OPENING_SEGMENTS = 3;
+const KEEP_BEHIND = 60 / SEGMENT_SECONDS;
+/** A segment this few after the one being written is waited for; for one further on, ffmpeg starts over there. */
+const WAIT_AHEAD = 12 / SEGMENT_SECONDS;
+/** How often a file someone is waiting for is looked for. */
+const POLL_MS = 10;
 const SEGMENT_WAIT_MS = 55_000;
 /**
  * Where white subtitles sit on an HDR signal: at the level of reference white (203 nits), not at the peak of
@@ -145,6 +154,7 @@ export class Transcoder {
       head: 0,
       paused: false,
       lastRequested: 0,
+      ahead: false,
       pruned: 0,
       lastAccess: Date.now(),
       prewarmRevision: 0,
@@ -153,6 +163,21 @@ export class Transcoder {
     };
     this.sessions.set(id, session);
     return session;
+  }
+
+  /** Whether a stream nobody may come to watch can be begun without taking anything from the ones being watched. */
+  hasRoom(actorId: string): boolean {
+    if (this.activePrewarm || this.foregroundStarts > 0 || this.hasForegroundEncoder() || idleCores() <= 1) return false;
+    return [...this.sessions.values()].filter((session) => session.actorId === actorId).length < SESSIONS_PER_ACTOR;
+  }
+
+  /** Starts encoding at `seconds` before the player has asked for anything, as it is about to: it has yet to read the playlist, and may have yet to load what reads it. */
+  begin(session: Session, seconds: number, ahead = false): void {
+    session.ahead = ahead;
+    session.lastRequested = Math.min(session.segmentCount - 1, Math.floor(seconds / SEGMENT_SECONDS));
+    void this.start(session, session.lastRequested).catch((error: unknown) => {
+      if (this.sessions.has(session.id)) logger.warn("could not start transcoding ahead of the player", String(error));
+    });
   }
 
   /** Speculatively encodes up to two segments around a scrub target when foreground work leaves room. */
@@ -269,6 +294,7 @@ export class Transcoder {
     const session = this.require(actorId, id);
     if (index >= session.segmentCount) throw new AppError(404, "Segment not found", "NOT_FOUND");
     session.lastRequested = index;
+    session.ahead = false;
     const file = this.segmentPath(session, index);
     if (fs.existsSync(file)) return file;
 
@@ -321,7 +347,7 @@ export class Transcoder {
 
     this.advanceHead(session);
     // Below `head` this run has written the segment already, so a missing file there was pruned and has to be encoded again.
-    const onItsWay = session.proc && index >= session.head && index <= session.head + 2;
+    const onItsWay = session.proc && index >= session.head && index <= session.head + WAIT_AHEAD;
     if (!onItsWay) await this.start(session, index);
     else await this.resume(session);
     return this.awaitFile(session, file);
@@ -349,7 +375,7 @@ export class Transcoder {
         started = true;
       }
       session.lastAccess = Date.now();
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
     throw new AppError(500, "Transcoding failed", "TRANSCODE_FAILED");
   }
@@ -362,7 +388,7 @@ export class Transcoder {
       if (session.run !== run || !this.sessions.has(session.id)) throw new AppError(404, "Segment was abandoned", "NOT_FOUND");
       if (!session.proc) break;
       session.lastAccess = Date.now();
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
     if (fs.existsSync(file)) return file;
     throw new AppError(500, "Transcoding failed", "TRANSCODE_FAILED");
@@ -402,7 +428,7 @@ export class Transcoder {
       if (!this.sessions.has(session.id)) throw new AppError(404, "Playback session not found", "NOT_FOUND");
       if (fs.existsSync(this.segmentPath(session, index))) return;
       this.advanceHead(session);
-      if (session.proc && index >= session.head && index <= session.head + 2) {
+      if (session.proc && index >= session.head && index <= session.head + WAIT_AHEAD) {
         if (session.paused) {
           session.proc.kill("SIGCONT");
           session.paused = false;
@@ -829,10 +855,11 @@ export class Transcoder {
         } else {
           this.advanceHead(session);
           const ahead = session.head - session.lastRequested;
-          if (!session.paused && ahead > THROTTLE_AHEAD) {
+          const enough = session.ahead ? OPENING_SEGMENTS : THROTTLE_AHEAD;
+          if (!session.paused && ahead > enough) {
             session.proc.kill("SIGSTOP");
             session.paused = true;
-          } else if (session.paused && ahead <= THROTTLE_AHEAD / 2) {
+          } else if (session.paused && ahead <= enough / 2) {
             void this.resume(session);
           }
         }

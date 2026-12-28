@@ -73,7 +73,7 @@ export const register = signedIn((app, s) => {
     reply.header("Cache-Control", "no-store");
     return reply.send(audio.stream);
   });
-  app.post("/api/media/sessions", async (request) => {
+  app.post("/api/media/sessions", async (request, reply) => {
     const { actor } = request;
     const input = mediaSessionSchema.parse(request.body);
     const file = await s.fsService.media(actor, input.rootSlug, input.path);
@@ -82,6 +82,7 @@ export const register = signedIn((app, s) => {
     const subtitleFile = sidecar && isPictureFormat(sidecar.format) && sidecar.absolutePath && sidecar.stat ? { absolutePath: sidecar.absolutePath, stat: sidecar.stat, format: sidecar.format } : null;
     if (input.subtitlePath !== null && !subtitleFile) throw new AppError(400, "Unsupported subtitle", "INVALID_INPUT");
     const session = await s.media.createSession(actor.id, file.input, file.stat, { ...input, subtitleFile });
+    if (!session) return reply.status(204).send();
     return { id: session.id, hdr: session.hdr, playlistUrl: `/api/media/sessions/${session.id}/index.m3u8` };
   });
   app.post("/api/media/panoramas", async (request) => {

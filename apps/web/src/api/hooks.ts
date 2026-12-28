@@ -352,14 +352,21 @@ export function useImageMetadata(rootSlug: string, path: string, enabled = true)
   });
 }
 
-export function useMediaInfo(rootSlug: string, { path, mtime }: FileVersion, enabled = true) {
-  return useQuery({
-    queryKey: keys.media.info(rootSlug, path, mtime),
-    queryFn: () => api<MediaInfo>(`/api/media/info?${new URLSearchParams({ rootSlug, path }).toString()}`),
-    enabled,
-    retry: false,
-    staleTime: 60_000
-  });
+const mediaInfoQuery = (rootSlug: string, { path, mtime }: FileVersion) => ({
+  queryKey: keys.media.info(rootSlug, path, mtime),
+  queryFn: () => api<MediaInfo>(`/api/media/info?${new URLSearchParams({ rootSlug, path }).toString()}`),
+  retry: false,
+  staleTime: 60_000
+});
+
+export function useMediaInfo(rootSlug: string, file: FileVersion, enabled = true) {
+  return useQuery({ ...mediaInfoQuery(rootSlug, file), enabled });
+}
+
+/** Asks what a media file holds before it is opened. */
+export function useFetchMediaInfo() {
+  const client = useQueryClient();
+  return (rootSlug: string, file: FileVersion) => client.fetchQuery(mediaInfoQuery(rootSlug, file));
 }
 
 /** The pictures for a video's timeline. Asking is what has them made, so it is asked again until they are. */
@@ -386,13 +393,7 @@ export function useMediaInfos(rootSlug: string, files: FileVersion[]) {
   const [reach, setReach] = useState(INFO_WINDOW);
   const { data, settled } = useQueries({
     // Same keys as `useMediaInfo`, so a file asked about either way is asked about once.
-    queries: files.map(({ path, mtime }, index) => ({
-      queryKey: keys.media.info(rootSlug, path, mtime),
-      queryFn: () => api<MediaInfo>(`/api/media/info?${new URLSearchParams({ rootSlug, path }).toString()}`),
-      enabled: index < reach,
-      retry: false,
-      staleTime: 60_000
-    })),
+    queries: files.map((file, index) => ({ ...mediaInfoQuery(rootSlug, file), enabled: index < reach })),
     combine: mediaInfos
   });
   useEffect(() => {

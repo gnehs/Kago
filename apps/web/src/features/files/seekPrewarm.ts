@@ -1,5 +1,6 @@
 const DWELL_MS = 250;
-const BUCKET_SECONDS = 6;
+/** The length of a segment of the server's stream: hovering within one asks for nothing new. */
+const BUCKET_SECONDS = 2;
 
 export type SeekPrewarmSend = (
   time: number | null,

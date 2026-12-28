@@ -37,22 +37,22 @@ test('waits for 250 ms of hover dwell and sends only the latest target', (t) => 
   assert.equal(sent.calls[0].signal.aborted, false);
 });
 
-test('deduplicates requests within a six-second bucket until the pointer leaves', (t) => {
+test('deduplicates requests within a segment until the pointer leaves', (t) => {
   const timers = withTimers(t);
   const sent = recorder();
   const prewarmer = createSeekPrewarmer(sent.send);
 
-  prewarmer.hover(7);
+  prewarmer.hover(10);
   timers.tick(250);
   prewarmer.hover(11.9);
   timers.tick(2_000);
-  assert.deepEqual(sent.calls.map(({ time, revision }) => [time, revision]), [[7, 1]]);
+  assert.deepEqual(sent.calls.map(({ time, revision }) => [time, revision]), [[10, 1]]);
 
   prewarmer.hover(null);
-  assert.deepEqual(sent.calls.map(({ time, revision }) => [time, revision]), [[7, 1], [null, 2]]);
+  assert.deepEqual(sent.calls.map(({ time, revision }) => [time, revision]), [[10, 1], [null, 2]]);
   prewarmer.hover(11.9);
   timers.tick(250);
-  assert.deepEqual(sent.calls.map(({ time, revision }) => [time, revision]), [[7, 1], [null, 2], [11.9, 3]]);
+  assert.deepEqual(sent.calls.map(({ time, revision }) => [time, revision]), [[10, 1], [null, 2], [11.9, 3]]);
 });
 
 test('bucket changes abort stale target requests and only dispatch the latest dwell target', (t) => {

@@ -17,14 +17,23 @@ import { videoInfoGroups, type VideoInfoGroup } from "./videoInfo";
 import { PLAYER_CONTROL_CLASS } from "@/components/kago/player";
 import { VideoPlayer } from "./VideoPlayer";
 import { t } from "@/lib/i18n";
-import { watchDirectPlayback } from "./directPlayback";
+import { isMediaFailure, watchDirectPlayback } from "./directPlayback";
 import { INITIAL_RECOVERY, recoverPlayback, trackPlaybackPosition } from "./playbackRecovery";
-import { canDirectPlay, canPlayHdrStream } from "./videoCapabilities";
+import { HDR_SCREEN, isHdrScreen, playsOriginal, videoOutput } from "./videoOutput";
+import { closeSession, openSession } from "./videoSession";
 import { createSeekPrewarmer } from "./seekPrewarm";
 import { readyStoryboard, storyboardSheets, timelinePicture } from "./storyboard";
 import { VideoPlaylist } from "./VideoPlaylist";
 import { PreviewWindowFrame } from "./PreviewWindowFrame";
 import { useSiblings } from "./useSiblings";
+
+/** Whether a file is of a kind browsers play and nobody asked for it transcoded. */
+const mayPlayOriginal = (path: string) => /\.(mp4|m4v|webm)$/i.test(path) && typeof getVideoQuality() !== "number";
+
+function dropSource(video: HTMLVideoElement) {
+  video.removeAttribute("src");
+  video.load();
+}
 
 const isVideoFile = (item: FileItem) => item.kind === "file" && isVideoType(item.type);
 const BITRATE_HINT: Record<number, string> = { 2160: "16 Mbps", 1440: "10 Mbps", 1080: "6 Mbps", 720: "3 Mbps", 480: "1.5 Mbps", 360: "0.8 Mbps" };
@@ -139,22 +148,14 @@ export function VideoPreview({
   const qualities = media?.transcode ? media.qualities : [];
   // Another audio track can only be had by transcoding: a browser plays the first one of a file.
   const audioTracks = media?.transcode ? media.audio : [];
-  const canDirect = useMemo(() => !media || !media.transcode || media.qualities.length === 0 || canDirectPlay(media), [media]);
+  const canDirect = useMemo(() => playsOriginal(media), [media]);
   const screenHdr = useHdrScreen();
   const [hdrWanted, setHdrWanted] = useState(getVideoHdr);
   // Turned off by hand, HDR is handled as on a screen that cannot show it.
   const hdrScreen = screenHdr && hdrWanted;
   const sourceHdr = media?.video?.hdr ?? null;
-  // On a screen without HDR the server's tone mapping is used rather than whatever the browser makes of the file,
-  // unless the original was asked for by hand in this window.
-  const tonemapped = sourceHdr !== null && !hdrScreen && Boolean(media?.tonemap) && picked !== "direct";
-  const directOk = qualities.length === 0 || (canDirect && !recovery.forceTranscode && audioIndex === 0 && burned === null && !tonemapped);
-  const height = resolveHeight(qualities, picked, directOk);
-  // Only a transcode has the choice; the original file is whatever it is, and the browser maps it to the screen.
-  const hdr = !recovery.forceSdr && height !== null && sourceHdr !== null && Boolean(media?.hdrOutput) && hdrScreen && canPlayHdrStream();
   const [liftWanted, setLiftWanted] = useState(getVideoHdrLift);
-  // A browser shows HDR10 a stop darker than players that follow Apple's convention; the server makes up the difference.
-  const lift = hdr && sourceHdr === "pq" && liftWanted;
+  const { height, hdr, lift } = videoOutput(media, canDirect, { recovery, picked, audioIndex, burned: burned !== null, hdrScreen, liftWanted });
   const ready = !info.isPending;
   const reportAspect = useRef(onAspect);
   reportAspect.current = onAspect;
@@ -174,7 +175,15 @@ export function VideoPreview({
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !ready) return;
+    if (!video) return;
+    const original = previewUrl(rootSlug, path);
+    const loadedEarly = video.getAttribute("src") === original;
+    if (!loadedEarly && video.hasAttribute("src")) dropSource(video);
+    if (!ready) {
+      // What the server is still finding out decides whether the original will do. For most it does, so it starts loading meanwhile.
+      if (!loadedEarly && mayPlayOriginal(path)) video.src = original;
+      return;
+    }
     let cancelled = false;
     let sessionId: string | null = null;
     let teardown = () => {};
@@ -234,17 +243,24 @@ export function VideoPreview({
     if (height === null) {
       setStatus("idle");
       if (guarded) teardown = watchDirectPlayback(video, () => fail("media"));
-      video.addEventListener("loadedmetadata", restore, { once: true });
-      video.src = previewUrl(rootSlug, path);
+      if (!loadedEarly) {
+        video.addEventListener("loadedmetadata", restore, { once: true });
+        video.src = original;
+      } else if (isMediaFailure(video.error)) playbackError.current();
+      else {
+        // Play may have been pressed already.
+        if (!video.paused) position.request(true);
+        if (video.readyState > 0) restore();
+        else video.addEventListener("loadedmetadata", restore, { once: true });
+      }
     } else {
+      if (loadedEarly) dropSource(video);
       setStatus("preparing");
+      // Loaded while the server starts encoding, rather than after.
+      const player = import("hls.js");
+      player.catch(() => undefined);
       void (async () => {
-        const session = await api<{ id: string; playlistUrl: string }>("/api/media/sessions", {
-          method: "POST",
-          body: JSON.stringify({ rootSlug, path, height, audioIndex, subtitleIndex: burned, subtitlePath: burnedFile, hdr, lift }),
-          // The player says it is preparing for as long as this takes.
-          quiet: true
-        });
+        const session = await openSession({ rootSlug, path, mtime, height, audioIndex, subtitleIndex: burned, subtitlePath: burnedFile, hdr, lift }, position.capture().time);
         if (!active()) return closeSession(session.id);
         sessionId = session.id;
         prewarmer = createSeekPrewarmer((time, revision, signal) => api(`/api/media/sessions/${encodeURIComponent(session.id)}/prewarm`, {
@@ -255,7 +271,7 @@ export function VideoPreview({
           quiet: true
         }));
         prewarmer.hover(previewAt);
-        const { default: Hls } = await import("hls.js");
+        const { default: Hls } = await player;
         if (!active()) return;
         if (!Hls.isSupported()) {
           // Safari without Media Source Extensions plays HLS itself.
@@ -313,11 +329,18 @@ export function VideoPreview({
       // Another rendition picks up where this one stopped; another video starts from the top, playing.
       resume.current = latestMedia.current !== mediaKey ? { time: 0, playing: true } : stoppedAt;
       teardown();
-      video.removeAttribute("src");
-      video.load();
+      dropSource(video);
       if (sessionId) closeSession(sessionId);
     };
-  }, [ready, rootSlug, path, mediaKey, height, audioIndex, burned, burnedFile, hdr, lift, recovery, guarded]);
+  }, [ready, rootSlug, path, mtime, mediaKey, height, audioIndex, burned, burnedFile, hdr, lift, recovery, guarded]);
+
+  // A file still loading ahead of its turn has nothing else to stop it.
+  useEffect(() => {
+    const video = videoRef.current;
+    return () => {
+      if (video) dropSource(video);
+    };
+  }, []);
 
   useSubtitleRenderer(videoRef, textSubtitle, subtitleList?.fonts ?? [], aspect ?? probedAspect, () => {
     toast(t("Couldn’t load this subtitle"), "error");
@@ -579,18 +602,6 @@ function VideoInfoPanel({ groups, onClose }: { groups: VideoInfoGroup[]; onClose
   );
 }
 
-/** `null` plays the original file; a number is the height to transcode to. */
-function resolveHeight(qualities: number[], picked: VideoQualityPref | null, directOk: boolean): number | null {
-  if (qualities.length === 0) return null;
-  const fallback = qualities.find((quality) => quality <= 1080) ?? qualities[qualities.length - 1]!;
-  if (typeof picked === "number") return qualities.find((quality) => quality <= picked) ?? qualities[qualities.length - 1]!;
-  if (picked === "direct") return directOk ? null : fallback;
-  // No choice made in this window: follow the remembered one, but never upscale or re-encode a file that already fits it.
-  const remembered = getVideoQuality();
-  if (typeof remembered === "number" && remembered < qualities[0]!) return qualities.find((quality) => quality <= remembered) ?? qualities[qualities.length - 1]!;
-  return directOk ? null : fallback;
-}
-
 /** What becomes of an HDR picture on its way to this screen. */
 function hdrNote(direct: boolean, hdr: boolean, hdrScreen: boolean, wanted: boolean, tonemap: boolean): string {
   if (direct) return hdrScreen ? t("HDR: playing the original file") : t("HDR: converted to SDR by the browser");
@@ -600,11 +611,9 @@ function hdrNote(direct: boolean, hdr: boolean, hdrScreen: boolean, wanted: bool
   return hdrScreen ? t("HDR: can’t be streamed in HDR, converted to SDR") : t("HDR: not supported by this screen, converted to SDR");
 }
 
-const HDR_SCREEN = "(dynamic-range: high)";
-
 /** Whether the screen the page is on shows HDR. It changes when the window is dragged to another display, or the display's HDR mode is switched. */
 function useHdrScreen(): boolean {
-  const [hdr, setHdr] = useState(() => globalThis.matchMedia?.(HDR_SCREEN).matches ?? false);
+  const [hdr, setHdr] = useState(isHdrScreen);
   useEffect(() => {
     const query = globalThis.matchMedia?.(HDR_SCREEN);
     if (!query) return;
@@ -614,8 +623,4 @@ function useHdrScreen(): boolean {
     return () => query.removeEventListener("change", onChange);
   }, []);
   return hdr;
-}
-
-function closeSession(id: string) {
-  void api(`/api/media/sessions/${encodeURIComponent(id)}`, { method: "DELETE", keepalive: true, quiet: true }).catch(() => {});
 }

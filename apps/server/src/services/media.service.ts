@@ -32,7 +32,11 @@ export const mediaSessionSchema = fileRefSchema.extend({
   /** Whether the player's screen and browser can show HDR; otherwise an HDR source is tone-mapped to SDR. */
   hdr: z.boolean().default(false),
   /** Whether a PQ picture kept as HDR is brightened to sit where other players put it. */
-  lift: z.boolean().default(false)
+  lift: z.boolean().default(false),
+  /** Where in the video the player is about to begin, for encoding to start there at once. Without it, it starts with the first segment asked for. */
+  start: z.number().finite().min(0).max(1_000_000).optional(),
+  /** Asked for before the video is opened, which it may never be: made only while there is room for it, and only its opening. */
+  ahead: z.boolean().default(false)
 });
 
 /** A 360° recording to stitch: the opened file, and the other half of it when its camera writes one file per lens. */
@@ -362,8 +366,9 @@ export class MediaService {
     return pending;
   }
 
-  async createSession(actorId: string, absolutePath: string, stat: FileVersion, options: { height: number; audioIndex: number; subtitleIndex: number | null; subtitleFile?: PictureSubtitleFile | null; hdr: boolean; lift?: boolean }) {
+  async createSession(actorId: string, absolutePath: string, stat: FileVersion, options: { height: number; audioIndex: number; subtitleIndex: number | null; subtitleFile?: PictureSubtitleFile | null; hdr: boolean; lift?: boolean; start?: number; ahead?: boolean }) {
     const { height, audioIndex, subtitleIndex } = options;
+    if (options.ahead && !this.transcoder.hasRoom(actorId)) return null;
     const subtitleFile = subtitleIndex === null ? null : (options.subtitleFile ?? null);
     const info = await this.info(absolutePath, stat);
     if (!info.transcode) throw new AppError(422, "This file cannot be transcoded", "TRANSCODE_UNAVAILABLE");
@@ -383,6 +388,7 @@ export class MediaService {
       // HLG is relative to the screen already and needs no such correction.
       lift: hdr && Boolean(options.lift) && info.video?.hdr === "pq"
     });
+    if (options.start !== undefined) this.transcoder.begin(session, options.start, options.ahead);
     return { id: session.id, hdr: session.hdr };
   }
 

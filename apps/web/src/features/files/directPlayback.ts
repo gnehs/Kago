@@ -65,5 +65,8 @@ export function watchDirectPlayback(video: HTMLVideoElement, onFailure: () => vo
   video.addEventListener("timeupdate", check);
   for (const event of resetEvents) video.addEventListener(event, reset);
   document.addEventListener("visibilitychange", reset);
+  // The file may have begun loading before anyone watched it.
+  if (video.error) onError();
+  else if (video.readyState > 0) onMetadata();
   return stop;
 }

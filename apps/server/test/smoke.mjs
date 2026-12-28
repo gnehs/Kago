@@ -1482,15 +1482,15 @@ test("videos are probed and transcoded to HLS on demand", {
 
     const playlist = await admin.get(session.json.playlistUrl);
     assert.equal(playlist.statusCode, 200);
-    assert.deepEqual(playlist.payload.split("\n").filter((line) => line.endsWith(".ts")), ["0.ts", "1.ts", "2.ts"]);
+    assert.deepEqual(playlist.payload.split("\n").filter((line) => line.endsWith(".ts")), ["0.ts", "1.ts", "2.ts", "3.ts", "4.ts", "5.ts", "6.ts"]);
 
     // Asking for the last segment first is a seek: ffmpeg starts there rather than at the beginning.
     const base = `/api/media/sessions/${session.json.id}`;
-    for (const index of [2, 0, 1]) {
+    for (const index of [6, 0, 1]) {
       const segment = await admin.get(`${base}/${index}.ts`);
       assert.equal(segment.statusCode, 200);
       assert.equal(segment.raw[0], 0x47, "segments are MPEG-TS");
-      if (index === 2) {
+      if (index === 6) {
         const probe = spawnSync("ffprobe", [
           "-v", "error",
           "-show_streams", "-show_packets",
@@ -1516,8 +1516,15 @@ test("videos are probed and transcoded to HLS on demand", {
         assert.ok(Number(firstVideoPacket.pts_time) < 15, `later segment remains within the source duration, got ${firstVideoPacket.pts_time}`);
       }
     }
-    assert.equal((await admin.get(`${base}/3.ts`)).statusCode, 404);
+    assert.equal((await admin.get(`${base}/7.ts`)).statusCode, 404);
     assert.equal((await admin.get(`${base}/../../fs/list`)).statusCode !== 200, true);
+
+    // Told where the player will begin, the server encodes from there without waiting to be asked for a segment.
+    const begun = await admin.post("/api/media/sessions", { rootSlug: "photos", path: "/public/clip.avi", height: 360, start: 9 });
+    const begunSegment = path.join(fixture.appDataDir, "temp", "transcode", begun.json.id, "4.ts");
+    for (let tries = 0; tries < 200 && !(await pathExists(begunSegment)); tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+    assert.equal(await pathExists(begunSegment), true, "the segment at 9 seconds is made before anyone asks for it");
+    await admin.delete(`/api/media/sessions/${begun.json.id}`);
 
     // Hover prewarm shares the exact transcode contract and returns complete cached segments without starting a foreground run.
     const hoverClip = path.join(publicDir, "hover.avi");
@@ -1544,17 +1551,17 @@ test("videos are probed and transcoded to HLS on demand", {
       let warmFiles = [];
       for (let tries = 0; tries < 200; tries += 1) {
         warmFiles = await readdir(warmDir).catch(() => []);
-        if (warmFiles.includes("3.ts") && warmFiles.includes("4.ts")) break;
+        if (warmFiles.includes("10.ts") && warmFiles.includes("11.ts")) break;
         await new Promise((resolve) => setTimeout(resolve, 50));
       }
-      assert.ok(warmFiles.includes("3.ts"), "the target segment at 18 seconds is prewarmed");
-      assert.ok(warmFiles.includes("4.ts"), "the next segment is prewarmed");
+      assert.ok(warmFiles.includes("10.ts"), "the target segment at 20 seconds is prewarmed");
+      assert.ok(warmFiles.includes("11.ts"), "the next segment is prewarmed");
       assert.deepEqual((await admin.post(`${hoverBase}/prewarm`, { time: 21, revision: 2 })).json, { status: "ready" });
       assert.deepEqual((await admin.post(`${hoverBase}/prewarm`, { time: 21, revision: 1 })).json, { status: "skipped", reason: "stale-revision" });
       assert.deepEqual((await admin.post(`${hoverBase}/prewarm`, { time: null, revision: 3 })).json, { status: "skipped", reason: "cancelled" });
-      assert.deepEqual((await readdir(warmDir)).sort(), ["3.ts", "4.ts"], "cancellation preserves completed cache for the imminent seek");
+      assert.deepEqual((await readdir(warmDir)).sort(), ["10.ts", "11.ts"], "cancellation preserves completed cache for the imminent seek");
 
-      for (const index of [3, 4]) {
+      for (const index of [10, 11]) {
         const warmSegment = await admin.get(`${hoverBase}/${index}.ts`);
         assert.equal(warmSegment.statusCode, 200);
         assert.ok(warmSegment.raw.length > 0);
@@ -1663,7 +1670,7 @@ test("videos are probed and transcoded to HLS on demand", {
     assert.equal((await admin.post("/api/media/sessions", { ...hdrSource, subtitleIndex: 1, subtitlePath: "/public/hdr.en.sup" })).statusCode, 400);
     const besideSession = await admin.post("/api/media/sessions", { ...hdrSource, subtitleIndex: 0, subtitlePath: "/public/hdr.en.sup" });
     assert.equal(besideSession.statusCode, 200);
-    assert.equal((await admin.get(`/api/media/sessions/${besideSession.json.id}/1.ts`)).statusCode, 200);
+    assert.equal((await admin.get(`/api/media/sessions/${besideSession.json.id}/3.ts`)).statusCode, 200);
     await admin.delete(`/api/media/sessions/${besideSession.json.id}`);
 
     // For a screen that shows HDR it stays HDR: HEVC in fragmented MP4, where the server has an encoder for it.
@@ -1673,11 +1680,11 @@ test("videos are probed and transcoded to HLS on demand", {
       const keptBase = `/api/media/sessions/${kept.json.id}`;
       const keptPlaylist = (await admin.get(`${keptBase}/index.m3u8`)).payload;
       assert.match(keptPlaylist, /#EXT-X-MAP:URI="init\.mp4"/);
-      assert.deepEqual(keptPlaylist.split("\n").filter((line) => line.endsWith(".m4s")), ["0.m4s", "1.m4s"]);
+      assert.deepEqual(keptPlaylist.split("\n").filter((line) => line.endsWith(".m4s")), ["0.m4s", "1.m4s", "2.m4s", "3.m4s"]);
       const init = await admin.get(`${keptBase}/init.mp4`);
       assert.equal(init.statusCode, 200);
       assert.equal(init.raw.subarray(4, 8).toString(), "ftyp");
-      for (const index of [1, 0]) assert.equal((await admin.get(`${keptBase}/${index}.m4s`)).statusCode, 200);
+      for (const index of [3, 0]) assert.equal((await admin.get(`${keptBase}/${index}.m4s`)).statusCode, 200);
     }
     await admin.delete(`/api/media/sessions/${kept.json.id}`);
     // An SDR picture has nothing to keep.
@@ -1754,7 +1761,7 @@ test("seeking back to a segment that was pruned re-encodes it instead of waiting
   try {
     const { mtimeMs, size } = await stat(film);
     const { id } = await media.createSession("viewer", film, { mtimeMs, size }, { height: 360, audioIndex: 0, subtitleIndex: null, hdr: false });
-    for (let index = 0; index < 12; index += 1) await media.transcoder.segment("viewer", id, index);
+    for (let index = 0; index < 36; index += 1) await media.transcoder.segment("viewer", id, index);
     const first = path.join(fixture.appDataDir, "temp", "transcode", id, "0.ts");
     for (let tries = 0; tries < 50 && (await pathExists(first)); tries += 1) await new Promise((resolve) => setTimeout(resolve, 100));
     assert.equal(await pathExists(first), false, "the ticker pruned what the player had moved well past");
