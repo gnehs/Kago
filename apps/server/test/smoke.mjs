@@ -1750,6 +1750,32 @@ test("foreground preemption waits for the speculative child to close", async () 
   assert.equal(service.foregroundStarts, 0);
 });
 
+test("the interface is sent compressed, and kept by the browser where its name says what is in it", async () => {
+  const fixture = await createFixture("kago-smoke-static.");
+  const webDist = path.join(fixture.baseDir, "web");
+  await mkdir(path.join(webDist, "assets"), { recursive: true });
+  await writeFile(path.join(webDist, "index.html"), "<!doctype html>");
+  await writeFile(path.join(webDist, "assets", "index-abc.js"), "plain");
+  await writeFile(path.join(webDist, "assets", "index-abc.js.br"), "brotli");
+  await writeFile(path.join(webDist, "assets", "index-abc.js.gz"), "gzip");
+  const app = await buildApp({ port: 0, dataDir: fixture.dataDir, appDataDir: fixture.appDataDir, sessionSecret: "kago-smoke-session-secret", webDistDir: webDist });
+  try {
+    const get = (url, encoding) => app.inject({ method: "GET", url, headers: encoding ? { "accept-encoding": encoding } : {} });
+    for (const [asked, encoding, body] of [["gzip, deflate, br", "br", "brotli"], ["gzip, deflate", "gzip", "gzip"], [undefined, undefined, "plain"]]) {
+      const script = await get("/assets/index-abc.js", asked);
+      assert.deepEqual([script.statusCode, script.headers["content-encoding"], script.payload], [200, encoding, body]);
+      assert.match(script.headers["content-type"], /javascript/);
+      assert.match(script.headers["cache-control"], /immutable/);
+      assert.match(script.headers.vary, /accept-encoding/i);
+    }
+    // The page names the files of its own build, so it is asked about each time, under whatever address it is opened.
+    for (const url of ["/", "/_kago/settings", "/assets/index-gone.js"]) assert.doesNotMatch((await get(url, "br")).headers["cache-control"], /immutable/, url);
+  } finally {
+    await app.close();
+    await rm(fixture.baseDir, { recursive: true, force: true });
+  }
+});
+
 test("seeking back to a segment that was pruned re-encodes it instead of waiting for it", {
   skip: spawnSync("ffmpeg", ["-version"]).status !== 0 && "ffmpeg is not installed"
 }, async () => {

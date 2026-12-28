@@ -198,7 +198,16 @@ export async function buildApp(env: Env) {
 
   const webDist = resolveWebDist(env);
   if (fs.existsSync(webDist)) {
-    await app.register(fastifyStatic, { root: webDist, prefix: "/" });
+    await app.register(fastifyStatic, {
+      root: webDist,
+      prefix: "/",
+      // The build leaves a compressed copy beside each file that gains from one.
+      preCompressed: true,
+      // A file under assets/ is named after what is in it, so it never changes. Anything else is asked about each time.
+      setHeaders: (reply, filePath) => {
+        if (/(^|\/)assets\/[^/]+$/.test(filePath)) reply.header("Cache-Control", "public, max-age=31536000, immutable");
+      }
+    });
     app.setNotFoundHandler((request, reply) => {
       if (request.url.startsWith("/api/") || request.url === "/ws") {
         void reply.status(404).send({ error: "Not found", code: "NOT_FOUND" });

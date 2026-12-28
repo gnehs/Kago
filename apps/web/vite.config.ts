@@ -5,6 +5,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { promisify } from "node:util";
+import zlib from "node:zlib";
+
+const brotli = promisify(zlib.brotliCompress);
+const gzip = promisify(zlib.gzip);
 
 const libassDir = path.dirname(createRequire(import.meta.url).resolve("@jellyfin/libass-wasm"));
 const libassFiles: Record<string, string> = {
@@ -121,8 +126,40 @@ function buildInfo(): Plugin {
   };
 }
 
+const compressible = /\.(?:js|mjs|css|html|svg|txt|wasm)$/;
+/** Below this a file fits in the first packet or two either way. */
+const minCompressedBytes = 1024;
+
+/**
+ * Leaves a Brotli and a gzip copy beside each file that gains from one, for the server to send as it is. Both, as
+ * browsers ask for Brotli only over HTTPS, and Kago is often opened over plain HTTP at home.
+ */
+function compressedCopies(): Plugin {
+  let outDir = "";
+  return {
+    name: "kago-compressed-copies",
+    apply: "build",
+    configResolved: (config) => {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    // Once everything is in place, what is copied over from public/ included.
+    closeBundle: async () => {
+      const files = fs.readdirSync(outDir, { recursive: true, encoding: "utf8" }).filter((name) => compressible.test(name));
+      await Promise.all(
+        files.map(async (name) => {
+          const file = path.join(outDir, name);
+          const source = await fs.promises.readFile(file);
+          if (source.length < minCompressedBytes) return;
+          const [br, gz] = await Promise.all([brotli(source, { params: { [zlib.constants.BROTLI_PARAM_SIZE_HINT]: source.length } }), gzip(source, { level: 9 })]);
+          await Promise.all([fs.promises.writeFile(`${file}.br`, br), fs.promises.writeFile(`${file}.gz`, gz)]);
+        })
+      );
+    }
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), libassAssets(), pdfjsAssets(), licenseTexts(), buildInfo()],
+  plugins: [react(), tailwindcss(), libassAssets(), pdfjsAssets(), licenseTexts(), buildInfo(), compressedCopies()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src")
