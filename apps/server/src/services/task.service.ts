@@ -13,7 +13,7 @@ import { fileRefSchema } from "../lib/file-ref.js";
 import { nfc, safeRelativeZipPath, sameName, sameNameIgnoringCase } from "../lib/filename.js";
 import { id } from "../lib/ids.js";
 import { logger } from "../lib/logger.js";
-import { bytesToCarry, collectPathStats, copyTree, countEntries, freeName, limiter, mergeTree, movePath, nearestFolder, recoverRemoteReplaced, recoverReplaced, removeTree, replacePath, StoredNames, swapIn, swapInRemote, treeConcurrency, assertTargetOutsideSource, type Clash, type FileHooks, type FolderEntry, type PathStats } from "../lib/tree-ops.js";
+import { bytesToCarry, collectPathStats, copyTree, countEntries, freeName, limiter, mergeTree, movePath, nearestFolder, recoverRemoteReplaced, recoverReplaced, removeTree, replacePath, StoredNames, swapIn, swapInRemote, treeConcurrency, treeLimiter, assertTargetOutsideSource, type Clash, type FileHooks, type FolderEntry, type PathStats } from "../lib/tree-ops.js";
 import { isZipDirectory, isZipSymlink, openZipArchive, zipEntryName } from "../lib/zip-archive.js";
 import { openEncryptedZipEntry, readZipCipherHead, zipCipherOf, zipPasswordFits, ZipPasswordError, type ZipCipher } from "../lib/zip-crypto.js";
 import { SecretBox } from "../lib/secret-box.js";
@@ -26,8 +26,9 @@ import { isReservedName, isSystemFile, KAGO_PREFIX, REPLACE_PARTIAL } from "../l
 import { isRemote, joinFs, transferProgress } from "../storage/remote-storage.js";
 import type { TransferConflict } from "@kago/contract";
 import type { EventPublisher } from "../ws/events.js";
+import type { FileTag } from "../lib/file-tags.js";
 import { ArchivePasswordService } from "./archive-password.service.js";
-import type { AuditService } from "./audit.service.js";
+import type { AuditInput, AuditService } from "./audit.service.js";
 import { convertInputSchema, convertJobOptionsSchema, ConvertService, remuxInputSchema, type ConvertInput, type ConvertJobRun, type RemuxInputSpec } from "./convert.service.js";
 import { liesWithin, sharesAreFixed, type PathService, type SafePath } from "./path.service.js";
 import type { PermissionService } from "./permission.service.js";
@@ -46,6 +47,8 @@ const maxExtractBytes = 1024 * 1024 * 1024 * 2;
 const transferConcurrency = 8;
 /** A replacement begun before this was loaded belongs to a run that stopped; see `recoverReplaced`. */
 const LOADED_AT = Date.now();
+/** How long what has been copied or moved may wait to be written to the audit log together with what follows it. */
+const AUDIT_EVERY_MS = 500;
 
 /**
  * What a `copy` or `move` does with a source whose name the destination already has. `keep` puts it beside the one
@@ -470,7 +473,17 @@ export class TaskService {
       }
       progress.totals(totalFiles, totalBytes);
     };
-    for (const [index, operation] of operations.entries()) {
+    // Asked for all at once. What a move has renamed by then is gone from its folder, and is not missed.
+    let tags: Promise<FileTag[][]> | undefined;
+    const tagsOf = (index: number) => async () => (await (tags ??= this.storage.tags(operations.map((operation) => operation.safeSource))))[index] ?? [];
+    // Written down twice a second and at the end, however it ends: each write waits for the disk that holds the database.
+    const carried: AuditInput[] = [];
+    let writtenAt = Date.now();
+    const writeCarried = () => {
+      writtenAt = Date.now();
+      this.audit.writeAll(carried.splice(0));
+    };
+    const carry = async (index: number, operation: (typeof operations)[number]) => {
       const { safeSource, landing } = operation;
       progress.show(safeSource.logicalPath);
       let countedFiles = 0;
@@ -491,12 +504,11 @@ export class TaskService {
         const target = path.join(dest.absolutePath, landing.name);
         const occupant = landing.occupant ? path.join(dest.absolutePath, landing.occupant.name) : target;
         if (landing.mode === "merge") await mergeTree(safeSource.absolutePath, occupant, landing.clash ?? "keep", move, stored, onBytes, onFile, beforeCopy);
-        else if (landing.mode === "replace") await replacePath(safeSource.absolutePath, occupant, target, move, onBytes, onFile, beforeCopy);
-        else if (move) await movePath(safeSource.absolutePath, target, onBytes, onFile, beforeCopy);
-        else await copyTree(safeSource.absolutePath, target, onBytes, onFile);
-        const movedTo = path.posix.join(dest.logicalPath, landing.name);
-        if (move) this.preferences.moved(safeSource.root.id, safeSource.logicalPath, dest.root.id, movedTo);
-        this.audit.write({
+        else if (landing.mode === "replace") await replacePath(safeSource.absolutePath, occupant, target, move, onBytes, onFile, beforeCopy, tagsOf(index));
+        else if (move) await movePath(safeSource.absolutePath, target, onBytes, onFile, beforeCopy, tagsOf(index));
+        else await copyTree(safeSource.absolutePath, target, onBytes, onFile, tagsOf(index));
+        if (move) this.preferences.moved(safeSource.root.id, safeSource.logicalPath, dest.root.id, path.posix.join(dest.logicalPath, landing.name));
+        carried.push({
           actorType: "user",
           actorId: actor.id,
           action: move ? "move" : "copy",
@@ -505,10 +517,40 @@ export class TaskService {
           target: { rootSlug: destination.rootSlug, path: path.posix.join(destination.path, landing.name) },
           result: "success"
         });
+        if (Date.now() - writtenAt >= AUDIT_EVERY_MS) writeCarried();
       }
       // Whatever was not counted on the way: a folder renamed into place, the one an empty folder stands for, what was skipped.
       progress.bytes(operation.bytes - countedBytes);
       progress.files(operation.files - countedFiles);
+    };
+    // Files copied to names of their own have nothing to do with each other and go several at a time. A folder does
+    // so within itself, and what is moved, or lands on something, waits for its turn.
+    const limit = await treeLimiter(dest.absolutePath, ...new Set(resolved.map((source) => path.dirname(source.absolutePath))));
+    const beside: Array<Promise<void>> = [];
+    let failure: { error: unknown } | undefined;
+    const together = async () => {
+      await Promise.all(beside.splice(0));
+      if (failure) throw failure.error;
+    };
+    try {
+      for (const [index, operation] of operations.entries()) {
+        const { mode, directory } = operation.landing;
+        if (!move && !directory && (mode === "new" || mode === "keep")) {
+          beside.push(
+            limit(async () => {
+              if (!failure) await carry(index, operation);
+            }).catch((error: unknown) => {
+              failure ??= { error };
+            })
+          );
+          continue;
+        }
+        await together();
+        await carry(index, operation);
+      }
+      await together();
+    } finally {
+      writeCarried();
     }
   }
 

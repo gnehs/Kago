@@ -164,7 +164,9 @@ export class StorageService {
     const byFolder = new Map<string, SafePath[]>();
     for (const item of items) {
       const key = isRemote(item.root) ? `${item.root.id}\n${path.posix.dirname(item.logicalPath)}` : path.dirname(item.absolutePath);
-      byFolder.set(key, [...(byFolder.get(key) ?? []), item]);
+      const inside = byFolder.get(key);
+      if (inside) inside.push(item);
+      else byFolder.set(key, [item]);
     }
     const found = new Map<SafePath, FileTag[]>();
     for (const inside of byFolder.values()) {

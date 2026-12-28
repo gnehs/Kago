@@ -400,3 +400,43 @@ test("nothing may be given a name Kago keeps for its own", async (t) => {
   await assert.rejects(fsService.rename(actor, "family", "/a.txt", ".kago-upload-x"), refused);
   assert.deepEqual(await readdir(family), ["a.txt"]);
 });
+
+test("files copied side by side are each recorded as they land, and a failure among them leaves nothing half made", async (t) => {
+  const { db, run, family, other } = await harness(t);
+  const names = Array.from({ length: 20 }, (_, index) => `${index}.txt`);
+  for (const name of names) await writeFile(path.join(family, name), name);
+  const copyFile = fsp.copyFile;
+  fsp.copyFile = async (from, ...rest) => {
+    if (String(from).endsWith("/12.txt")) throw fail("EIO");
+    return copyFile(from, ...rest);
+  };
+  const task = await run("copy", names.map((name) => ({ rootSlug: "family", path: `/${name}` })), { rootSlug: "other", path: "/" });
+  assert.equal(task.status, "failed");
+  const landed = (await readdir(other)).sort();
+  assert.equal(landed.includes("12.txt"), false);
+  assert.ok(landed.length > 0 && landed.every((name) => names.includes(name)), "only whole files, under their own names");
+  const recorded = db.prepare("SELECT path FROM audit_logs WHERE action = 'copy'").all().map((row) => row.path.slice(1)).sort();
+  assert.deepEqual(recorded, landed);
+});
+
+test("a renamed folder takes along the favorites inside it, and none of a folder whose name only begins alike", async (t) => {
+  const { fsService, actor, db, roots, family } = await harness(t);
+  const places = ["/trip", "/trip/day 1", "/trip!", "/trip-old", "/trip0", "/trip.d"];
+  const rootId = roots.getBySlug("family").id;
+  for (const place of places) {
+    await mkdir(path.join(family, place), { recursive: true });
+    db.prepare("INSERT INTO favorites (user_id, root_id, path, created_at) VALUES (?, ?, ?, 1)").run(actor.id, rootId, place);
+  }
+  await fsService.rename(actor, "family", "/trip", "journey");
+  const kept = db.prepare("SELECT path FROM favorites ORDER BY path").all().map((row) => row.path);
+  assert.deepEqual(kept, ["/journey", "/journey/day 1", "/trip!", "/trip-old", "/trip.d", "/trip0"].sort());
+});
+
+test("a new name is refused when what is there only reads the same", async (t) => {
+  const { fsService, actor, family } = await harness(t);
+  // The Kelvin sign becomes a plain K once normalised.
+  await mkdir(path.join(family, "\u212Aeep"));
+  await assert.rejects(fsService.mkdir(actor, "family", "/", "Keep"), { code: "TARGET_EXISTS" });
+  await writeFile(path.join(family, "plain.txt"), "there");
+  await assert.rejects(fsService.mkdir(actor, "family", "/", "plain.txt"), { code: "TARGET_EXISTS" });
+});

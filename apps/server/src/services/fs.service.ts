@@ -12,6 +12,7 @@ import { fileTagSchema, readFileTags, writeFileTags, type FileTag } from "../lib
 import { MAX_SQLITE_PAGE, sqliteOverview, sqliteRows } from "../lib/sqlite-preview.js";
 import { isPictureFormat, parseSubtitleName } from "../lib/subtitles.js";
 import { clearPartials, partialPath } from "../lib/partials.js";
+import { limiter, treeConcurrency } from "../lib/tree-ops.js";
 import { isSystemFile, UPLOAD_PARTIAL } from "../lib/system-files.js";
 import { Thumbnailer, type Crop, type ThumbnailSource } from "../lib/thumbnailer.js";
 import { listZipEntries } from "../lib/zip-archive.js";
@@ -30,6 +31,8 @@ import { isRemote } from "../storage/remote-storage.js";
 
 /** Subtitles are read whole by the player; anything larger is not a text subtitle. */
 const MAX_SUBTITLE_BYTES = 16 * 1024 * 1024;
+
+const NO_TAGS: ReadonlyMap<string, FileTag[]> = new Map();
 
 export const fsQuerySchema = fileRefSchema.extend({ path: z.string().min(1).default("/") });
 
@@ -137,6 +140,8 @@ export class FsService {
   private readonly thumbnailer: Thumbnailer;
   private keptPictureDirs?: Promise<Set<string>>;
   private readonly listings = new Map<string, Promise<Listing>>();
+  /** The folders uploads have been cleared of what an earlier run left in them. */
+  private readonly cleared = new Set<string>();
 
   constructor(
     private readonly paths: PathService,
@@ -270,13 +275,14 @@ export class FsService {
     }));
   }
 
-  async meta(actor: Actor, rootSlug: string, logicalPath: string): Promise<FileMeta> {
+  /** What was `justMade` has no tags yet, and is not asked for them. */
+  async meta(actor: Actor, rootSlug: string, logicalPath: string, { justMade = false } = {}): Promise<FileMeta> {
     const safe = await this.paths.resolveExisting(rootSlug, logicalPath);
     this.permissions.require(actor, "view", safe.root, safe.logicalPath);
     if (isRemote(safe.root)) {
       const remote = await this.storage.stat(safe);
       const remoteName = this.storage.name(safe);
-      const tags = await this.storage.remote.fileTags(safe.root, path.posix.dirname(safe.logicalPath), [remoteName]);
+      const tags = justMade ? NO_TAGS : await this.storage.remote.fileTags(safe.root, path.posix.dirname(safe.logicalPath), [remoteName]);
       return {
         rootSlug,
         path: safe.logicalPath,
@@ -290,7 +296,7 @@ export class FsService {
     }
     const stat = await fsp.lstat(safe.absolutePath);
     const name = path.basename(safe.absolutePath);
-    const tags = await readFileTags(path.dirname(safe.absolutePath), [name]);
+    const tags = justMade ? NO_TAGS : await readFileTags(path.dirname(safe.absolutePath), [name]);
     return {
       rootSlug,
       path: safe.logicalPath,
@@ -628,7 +634,7 @@ export class FsService {
       result: "success"
     });
     this.changed(target.root.slug, [parent.logicalPath]);
-    return this.meta(actor, rootSlug, target.logicalPath);
+    return this.meta(actor, rootSlug, target.logicalPath, { justMade: true });
   }
 
   async rename(actor: Actor, rootSlug: string, logicalPath: string, name: string) {
@@ -682,14 +688,18 @@ export class FsService {
   async renameMany(actor: Actor, rootSlug: string, items: Array<{ path: string; name: string }>) {
     // `id` tells an entry from the others, and `at` is where it is for now.
     type Move = { source: SafePath; target: SafePath; id: string; at: string; directory: boolean };
-    const moves: Move[] = [];
-    for (const item of items) {
-      const source = await this.paths.resolveExisting(rootSlug, item.path);
-      this.permissions.require(actor, "edit", source.root, source.logicalPath);
-      if (source.logicalPath === "/") throw new AppError(400, "Invalid path", "INVALID_PATH");
-      const target = await this.paths.resolveForCreate(rootSlug, path.posix.join(path.posix.dirname(source.logicalPath), item.name));
-      moves.push({ source, target, id: source.logicalPath, at: source.logicalPath, directory: false });
-    }
+    const atOnce = limiter(treeConcurrency);
+    const moves = await Promise.all(
+      items.map((item) =>
+        atOnce(async (): Promise<Move> => {
+          const source = await this.paths.resolveExisting(rootSlug, item.path);
+          this.permissions.require(actor, "edit", source.root, source.logicalPath);
+          if (source.logicalPath === "/") throw new AppError(400, "Invalid path", "INVALID_PATH");
+          const target = await this.paths.resolveForCreate(rootSlug, path.posix.join(path.posix.dirname(source.logicalPath), item.name));
+          return { source, target, id: source.logicalPath, at: source.logicalPath, directory: false };
+        })
+      )
+    );
     const remote = isRemote(moves[0]!.source.root);
     // On disk an entry is known by what it is rather than by its spelling, which a volume may take more than one of.
     const identity = async (absolutePath: string) => {
@@ -723,17 +733,19 @@ export class FsService {
     const folders = new Map<string, Move[]>();
     for (const move of moves) {
       const folder = path.posix.dirname(move.source.logicalPath);
-      folders.set(folder, [...(folders.get(folder) ?? []), move]);
+      const inFolder = folders.get(folder);
+      if (inFolder) inFolder.push(move);
+      else folders.set(folder, [move]);
     }
     for (const [folder, inFolder] of folders) {
       const leaving = new Set(inFolder.map((move) => this.storage.name(move.source)));
-      const staying = (await this.storage.names(await this.paths.resolveExisting(rootSlug, folder))).filter((name) => !leaving.has(name));
+      const staying = new Set((await this.storage.names(await this.paths.resolveExisting(rootSlug, folder))).filter((name) => !leaving.has(name)).map(nfc));
       const taken = new Set<string>();
       for (const move of inFolder) {
         const name = nfc(this.storage.name(move.target));
         if (taken.has(name)) throw new AppError(409, "Multiple sources resolve to the same target", "TARGET_COLLISION");
         taken.add(name);
-        if (staying.some((entry) => nfc(entry) === name)) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
+        if (staying.has(name)) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
         if (!remote) {
           const there = await occupant(move);
           if (there !== null && !ids.has(there)) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
@@ -778,18 +790,20 @@ export class FsService {
       throw error;
     }
 
-    for (const move of changed) {
-      this.preferences.moved(move.source.root.id, move.source.logicalPath, move.target.root.id, move.target.logicalPath);
-      this.audit.write({
+    this.preferences.movedAll(
+      changed.map(({ source, target }) => ({ fromRootId: source.root.id, fromPath: source.logicalPath, toRootId: target.root.id, toPath: target.logicalPath }))
+    );
+    this.audit.writeAll(
+      changed.map(({ source, target }) => ({
         actorType: "user",
         actorId: actor.id,
         action: "rename",
-        rootId: move.source.root.id,
-        path: move.source.logicalPath,
-        target: { to: move.target.logicalPath },
+        rootId: source.root.id,
+        path: source.logicalPath,
+        target: { to: target.logicalPath },
         result: "success"
-      });
-    }
+      }))
+    );
     if (changed.length > 0) {
       this.changed(
         changed[0]!.source.root.slug,
@@ -830,7 +844,7 @@ export class FsService {
       result: "success"
     });
     this.changed(target.root.slug, [parent.logicalPath]);
-    return this.meta(actor, rootSlug, target.logicalPath);
+    return this.meta(actor, rootSlug, target.logicalPath, { justMade: true });
   }
 
   async publicUpload(rootSlug: string, parentPath: string, fileName: string, stream: NodeJS.ReadableStream, shareId: string) {
@@ -1029,7 +1043,11 @@ export class FsService {
    * else, a watched folder's conversion least of all, takes it for a finished file.
    */
   private async receive(parent: SafePath, stream: NodeJS.ReadableStream): Promise<string> {
-    await clearPartials(parent.absolutePath);
+    // Only what an earlier run left is cleared, so once for each folder is enough however many files arrive in it.
+    if (!this.cleared.has(parent.absolutePath)) {
+      this.cleared.add(parent.absolutePath);
+      await clearPartials(parent.absolutePath);
+    }
     const temp = partialPath(parent.absolutePath, UPLOAD_PARTIAL);
     await this.writeUploadStream(stream, fs.createWriteStream(temp, { flags: "wx", mode: 0o666 }), temp);
     return temp;

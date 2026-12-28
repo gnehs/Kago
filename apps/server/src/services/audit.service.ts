@@ -226,6 +226,19 @@ export class AuditService {
     }
   }
 
+  /** Writes several rows as one, which a disk has to be waited on for once and not for each. */
+  writeAll(inputs: AuditInput[]): void {
+    if (inputs.length === 0) return;
+    this.db.exec("SAVEPOINT audit_write_all");
+    try {
+      for (const input of inputs) this.write(input);
+      this.db.exec("RELEASE audit_write_all");
+    } catch (error) {
+      this.db.exec("ROLLBACK TO audit_write_all; RELEASE audit_write_all");
+      throw error;
+    }
+  }
+
   /** Drops what is older than the newest rows the log keeps. Returns how many went. */
   prune(keep = MAX_ROWS): number {
     return Number(this.db.prepare("DELETE FROM audit_logs WHERE created_at <= (SELECT created_at FROM audit_logs ORDER BY created_at DESC LIMIT 1 OFFSET ?)").run(keep).changes);

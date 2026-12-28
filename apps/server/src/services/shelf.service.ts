@@ -3,6 +3,7 @@ import type { Db } from "../db/db.js";
 import { row, rows } from "../db/db.js";
 import { AppError } from "../lib/errors.js";
 import { id, now } from "../lib/ids.js";
+import { limiter, treeConcurrency } from "../lib/tree-ops.js";
 import type { EventPublisher } from "../ws/events.js";
 import type { AuditService } from "./audit.service.js";
 import type { PathService } from "./path.service.js";
@@ -36,6 +37,7 @@ export class ShelfService {
     const shelfRows = rows<{ id: string; owner_id: string; name: string; created_at: number; updated_at: number }>(
       this.db.prepare("SELECT * FROM shelves WHERE owner_id = ? ORDER BY created_at ASC").all(actor.id)
     );
+    const atOnce = limiter(treeConcurrency);
     const shelves = [];
     for (const shelf of shelfRows) {
       const rawItems = rows<ShelfItemRow>(
@@ -49,13 +51,11 @@ export class ShelfService {
           )
           .all(shelf.id)
       );
-      const items = [];
-      for (const item of rawItems) {
-        const safe = await this.resolveShelfItem(item.root_slug, item.path);
-        if (!safe) continue;
-        if (!this.permissions.can(actor, "view", safe.root).allowed) continue;
-        items.push(item);
-      }
+      const found = await Promise.all(rawItems.map((item) => atOnce(() => this.resolveShelfItem(item.root_slug, item.path))));
+      const items = rawItems.filter((_, index) => {
+        const safe = found[index];
+        return safe && this.permissions.can(actor, "view", safe.root).allowed;
+      });
       shelves.push({ ...shelf, items });
     }
     return shelves.filter((shelf) => shelf.id || shelfId);

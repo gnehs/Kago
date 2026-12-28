@@ -83,6 +83,9 @@ const MAX_FOLDER_VIEWS = 5000;
 /** The most folders one person can keep among their favorites. */
 const MAX_FAVORITES = 200;
 
+/** Something renamed or moved, and where to. */
+type Moved = { fromRootId: string; fromPath: string; toRootId: string; toPath: string };
+
 export class PreferenceService {
   constructor(
     private readonly db: Db,
@@ -203,17 +206,31 @@ export class PreferenceService {
 
   /** Carries the views of a folder and the favorites in it, and those of everything inside it, to where Kago has just renamed or moved it. */
   moved(fromRootId: string, fromPath: string, toRootId: string, toPath: string): void {
-    const within = "root_id = ? AND (path = ? OR substr(path, 1, length(?) + 1) = ? || '/')";
-    const from = [fromRootId, fromPath, fromPath, fromPath];
+    this.movedAll([{ fromRootId, fromPath, toRootId, toPath }]);
+  }
+
+  /** `moved` for several at once, in the order given. */
+  movedAll(moves: Moved[]): void {
+    const users = new Set<string>();
+    for (const move of moves) for (const user of this.carry(move)) users.add(user);
+    for (const userId of users) this.events.publish({ type: "settings.updated", userId });
+  }
+
+  /** Returns whose views and favorites there were to carry. */
+  private carry({ fromRootId, fromPath, toRootId, toPath }: Moved): string[] {
+    // What is inside a folder sorts between its path and a slash, and its path and the character after a slash. The
+    // location is named on either side of the OR, or SQLite looks up no more than that and reads all of its folders.
+    const within = "((root_id = ? AND path = ?) OR (root_id = ? AND path >= ? || '/' AND path < ? || '0'))";
+    const from = [fromRootId, fromPath, fromRootId, fromPath, fromPath];
     const users = rows<{ user_id: string }>(
       this.db.prepare(`SELECT user_id FROM folder_views WHERE ${within} UNION SELECT user_id FROM favorites WHERE ${within}`).all(...from, ...from)
     );
-    if (users.length === 0) return;
+    if (users.length === 0) return [];
     // Whatever was set for the place it arrives at belonged to something that is no longer there.
     this.db.prepare(`UPDATE OR REPLACE folder_views SET root_id = ?, path = ? || substr(path, length(?) + 1) WHERE ${within}`).run(toRootId, toPath, fromPath, ...from);
     // A favorite already there stays; the one that arrived is the same folder twice.
     this.db.prepare(`UPDATE OR IGNORE favorites SET root_id = ?, path = ? || substr(path, length(?) + 1) WHERE ${within}`).run(toRootId, toPath, fromPath, ...from);
     this.db.prepare(`DELETE FROM favorites WHERE ${within}`).run(...from);
-    for (const user of users) this.events.publish({ type: "settings.updated", userId: user.user_id });
+    return users.map((user) => user.user_id);
   }
 }

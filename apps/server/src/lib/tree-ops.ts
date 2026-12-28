@@ -115,7 +115,7 @@ export function limiter(max: number): <T>(work: () => Promise<T>) => Promise<T> 
  * A walk's turns at the disk, none begun while a request is waiting on it: `treeConcurrency` at a time, and
  * `spinningConcurrency` where any of the paths it goes between is on a disk that spins.
  */
-async function treeLimiter(...paths: string[]): Promise<<T>(work: () => Promise<T>) => Promise<T>> {
+export async function treeLimiter(...paths: string[]): Promise<<T>(work: () => Promise<T>) => Promise<T>> {
   const spinning = (await Promise.all(paths.map((target) => onSpinningDisk(target)))).some(Boolean);
   const limit = limiter(spinning ? spinningConcurrency : treeConcurrency);
   return (work) =>
@@ -327,10 +327,21 @@ async function copyFileContent(sourcePath: string, targetPath: string, stat: Sta
 /** A file or folder of a source that a copy carried, as it was when it was read. */
 type Copied = { path: string; stat: Stats };
 
+/**
+ * Gives the tags of what is being carried, asked only once it turns out to need copying. Reading them starts a
+ * program, so whoever carries many things reads the tags of all of them in one go.
+ */
+export type TagsOf = () => Promise<FileTag[]>;
+
+const readTagsOf = async (sourcePath: string): Promise<FileTag[]> => {
+  const name = path.basename(sourcePath);
+  return (await readFileTags(path.dirname(sourcePath), [name])).get(name) ?? [];
+};
+
 /** Copies a file or folder to a target that did not exist before, which has its name only once all of it is there. */
-export async function copyTree(sourcePath: string, targetPath: string, onBytes: (bytes: number) => void, onFile?: FileHooks, copied?: Copied[]): Promise<void> {
+export async function copyTree(sourcePath: string, targetPath: string, onBytes: (bytes: number) => void, onFile?: FileHooks, tagsOf?: TagsOf, copied?: Copied[]): Promise<void> {
   await fsp.mkdir(path.dirname(targetPath), { recursive: true });
-  await writeWhole(targetPath, (partial) => copyInPlace(sourcePath, partial, onBytes, onFile, copied));
+  await writeWhole(targetPath, (partial) => copyInPlace(sourcePath, partial, onBytes, onFile, tagsOf, copied));
 }
 
 /**
@@ -339,7 +350,7 @@ export async function copyTree(sourcePath: string, targetPath: string, onBytes: 
  * removes what it made of the target, and never a target that was there before it, as one merged into is.
  * Each file and folder carried is told to `copied`, for a move to take away only those.
  */
-async function copyInPlace(sourcePath: string, targetPath: string, onBytes: (bytes: number) => void, onFile?: FileHooks, copied?: Copied[]): Promise<void> {
+async function copyInPlace(sourcePath: string, targetPath: string, onBytes: (bytes: number) => void, onFile?: FileHooks, tagsOf: TagsOf = () => readTagsOf(sourcePath), copied?: Copied[]): Promise<void> {
   const limit = await treeLimiter(sourcePath, targetPath);
   const stop = new AbortController();
   let failure: unknown;
@@ -381,8 +392,7 @@ async function copyInPlace(sourcePath: string, targetPath: string, onBytes: (byt
       stop.abort();
     }
   };
-  const name = path.basename(sourcePath);
-  await visit(sourcePath, targetPath, (await readFileTags(path.dirname(sourcePath), [name])).get(name) ?? []);
+  await visit(sourcePath, targetPath, await tagsOf());
   if (!stop.signal.aborted) return;
   if (made) await fsp.rm(targetPath, { recursive: true, force: true }).catch(() => undefined);
   throw failure;
@@ -404,7 +414,8 @@ export async function replacePath(
   move: boolean,
   onBytes: (bytes: number) => void,
   onFile?: FileHooks,
-  beforeCopy?: BeforeCopy
+  beforeCopy?: BeforeCopy,
+  tagsOf?: TagsOf
 ): Promise<void> {
   const staging = path.join(path.dirname(targetPath), `${REPLACE_PARTIAL}${Date.now()}-${id("temp")}`);
   const aside = path.join(staging, "old", path.basename(occupant));
@@ -423,7 +434,7 @@ export async function replacePath(
     if (!renamed) {
       const copied: Copied[] = [];
       if (move) await beforeCopy?.();
-      await copyInPlace(sourcePath, arriving, onBytes, onFile, copied);
+      await copyInPlace(sourcePath, arriving, onBytes, onFile, tagsOf, copied);
       await swapIn(arriving, occupant, aside, targetPath);
       await fsp.rm(staging, { recursive: true, force: true });
       if (move) await removeCopied(copied);
@@ -572,10 +583,13 @@ export async function mergeTree(
   onFile?: FileHooks,
   beforeCopy?: BeforeCopy
 ): Promise<void> {
-  for (const entry of await fsp.readdir(sourcePath, { withFileTypes: true })) {
+  const entries = await fsp.readdir(sourcePath, { withFileTypes: true });
+  let tags: Promise<Map<string, FileTag[]>> | undefined;
+  for (const entry of entries) {
     assertFileOrFolder(entry);
     const from = path.join(sourcePath, entry.name);
-    const carry = (to: string) => (move ? movePath(from, to, onBytes, onFile, beforeCopy) : copyTree(from, to, onBytes, onFile));
+    const tagsOf = async () => (await (tags ??= readFileTags(sourcePath, entries.map(({ name }) => name)))).get(entry.name) ?? [];
+    const carry = (to: string) => (move ? movePath(from, to, onBytes, onFile, beforeCopy, tagsOf) : copyTree(from, to, onBytes, onFile, tagsOf));
     const existing = await names.find(targetPath, entry.name);
     if (existing === undefined) {
       await carry(path.join(targetPath, entry.name));
@@ -586,7 +600,7 @@ export async function mergeTree(
     // A link there is something in the way like any file, and never a folder to put things in.
     const folderThere = (await fsp.lstat(occupant)).isDirectory();
     if (entry.isDirectory() && folderThere) await mergeTree(from, occupant, clash, move, names, onBytes, onFile, beforeCopy);
-    else if (clash === "replace" && entry.isDirectory() === folderThere) await replacePath(from, occupant, occupant, move, onBytes, onFile, beforeCopy);
+    else if (clash === "replace" && entry.isDirectory() === folderThere) await replacePath(from, occupant, occupant, move, onBytes, onFile, beforeCopy, tagsOf);
     // Nobody was asked about a file and a folder that share a name deep inside a merge, so neither takes the other's place.
     else if (clash === "keep" || clash === "replace") {
       const kept = await names.free(targetPath, nfc(entry.name), entry.isDirectory());
@@ -611,7 +625,7 @@ async function preservePathMetadata(targetPath: string, stat: Stats): Promise<vo
  * then only what was copied leaves the source. Whatever arrived in the source, or changed, while it was being
  * copied stays there, rather than going with the rest without ever having reached the target.
  */
-export async function movePath(sourcePath: string, targetPath: string, onBytes: (bytes: number) => void, onFile?: FileHooks, beforeCopy?: BeforeCopy): Promise<boolean> {
+export async function movePath(sourcePath: string, targetPath: string, onBytes: (bytes: number) => void, onFile?: FileHooks, beforeCopy?: BeforeCopy, tagsOf?: TagsOf): Promise<boolean> {
   try {
     await renameFree(sourcePath, targetPath);
     return false;
@@ -620,7 +634,7 @@ export async function movePath(sourcePath: string, targetPath: string, onBytes: 
   }
   const copied: Copied[] = [];
   await beforeCopy?.();
-  await copyTree(sourcePath, targetPath, onBytes, onFile, copied);
+  await copyTree(sourcePath, targetPath, onBytes, onFile, tagsOf, copied);
   await removeCopied(copied);
   return true;
 }

@@ -398,6 +398,10 @@ CREATE TABLE IF NOT EXISTS folder_views (
   FOREIGN KEY (root_id) REFERENCES roots(id) ON DELETE CASCADE
 );
 
+-- A rename or move looks for the views and favorites of what it carried, whoever they belong to.
+CREATE INDEX IF NOT EXISTS idx_folder_views_place
+ON folder_views(root_id, path);
+
 CREATE TABLE IF NOT EXISTS favorites (
   user_id TEXT NOT NULL,
   root_id TEXT NOT NULL,
@@ -407,6 +411,9 @@ CREATE TABLE IF NOT EXISTS favorites (
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
   FOREIGN KEY (root_id) REFERENCES roots(id) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS idx_favorites_place
+ON favorites(root_id, path);
 
 CREATE TABLE IF NOT EXISTS archive_passwords (
   id TEXT PRIMARY KEY,
