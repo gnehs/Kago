@@ -10,7 +10,7 @@ import { auditParams, AUDIT_PAGE, cursorOf, MEMBERS_FIRST, MEMBERS_MORE, type Au
 import { parentPath } from "../lib/paths";
 import type { FileRef } from "../stores/clipboard";
 import { keys } from "./keys";
-import { isLeaving, useLeavingStore } from "../stores/leaving";
+import { leavingTest, leftTest, useLeavingStore } from "../stores/leaving";
 import type { Actor, ArchiveListing, AuditLog, ConvertJob, ConvertRun, ConvertRunFile, ConvertSupport, ExternalApp, FileItem, FileList, FileMeta, FileTask, FolderSize, FrameVerdict, Group, ImageMetadata, LibraryIcon, MediaInfo, PermissionRule, PluginPreviewer, Root, ShareLink, Shelf, SqlitePage, Storyboard, SsoConfig, SsoIdentity, SsoInfo, SqliteTable, StorageInfo, SubtitleList, SyncJob, SyncRun, SyncTrial, TrashItem, UserAccount, WorkspaceState } from "../types/kago";
 
 export function useSetupStatus() {
@@ -105,8 +105,11 @@ export function useSaveWorkspace() {
 /** A listing without the items already on their way out of it. */
 function useWithoutLeaving() {
   const leaving = useLeavingStore((state) => state.tasks);
-  return (list: FileList): FileList =>
-    Object.keys(leaving).length === 0 ? list : { ...list, items: list.items.filter((item) => !isLeaving(leaving, list.rootSlug, item.path)) };
+  return (list: FileList): FileList => {
+    if (Object.keys(leaving).length === 0) return list;
+    const isLeaving = leavingTest(leaving);
+    return { ...list, items: list.items.filter((item) => !isLeaving(list.rootSlug, item.path)) };
+  };
 }
 
 /**
@@ -116,7 +119,7 @@ function useWithoutLeaving() {
  */
 export function dropLeft(client: QueryClient, left: FileRef[]) {
   if (left.length === 0) return;
-  const gone = (rootSlug: string, path: string) => left.some((ref) => ref.rootSlug === rootSlug && (path === ref.path || path.startsWith(`${ref.path}/`)));
+  const gone = leftTest(left);
   client.setQueriesData<FileList>({ queryKey: keys.fs.lists() }, (list) =>
     // A listing that holds none of them is left as it is, rather than made to look newly read.
     list?.items?.some((item) => gone(list.rootSlug, item.path)) ? { ...list, items: list.items.filter((item) => !gone(list.rootSlug, item.path)) } : undefined

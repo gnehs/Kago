@@ -37,10 +37,24 @@ export function showLeaving(taskId: string) {
   });
 }
 
-/** An item is leaving with the folder it is in, so what a search found inside a moved folder goes too. */
-export const isLeaving = (tasks: Record<string, string[]>, rootSlug: string, path: string) => {
+/**
+ * Tells whether an item is one of those that left. It goes with the folder it is in, so what a search found inside a
+ * moved folder goes too. Thousands may leave a folder of thousands, so each item looks up itself and its folders.
+ */
+export function leftTest(left: FileRef[]): (rootSlug: string, path: string) => boolean {
+  return testKeys(new Set(left.map((ref) => refKey(ref.rootSlug, ref.path))));
+}
+
+/** `leftTest` for what the tasks still running are carrying away. */
+export const leavingTest = (tasks: Record<string, string[]>) => testKeys(new Set(Object.values(tasks).flat()));
+
+const testKeys = (left: Set<string>) => (rootSlug: string, path: string) => {
   const key = refKey(rootSlug, path);
-  return Object.values(tasks).some((keys) => keys.some((left) => key === left || key.startsWith(`${left}/`)));
+  if (left.has(key)) return true;
+  for (let end = key.lastIndexOf("/"); end > rootSlug.length; end = key.lastIndexOf("/", end - 1)) {
+    if (left.has(key.slice(0, end))) return true;
+  }
+  return false;
 };
 
 /** Where the items a task is carrying away are, as the location and path of each. */
