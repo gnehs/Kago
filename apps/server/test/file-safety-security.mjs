@@ -8,12 +8,13 @@ import path from "node:path";
 import test from "node:test";
 import { openDb } from "../src/db/db.ts";
 import { convertSpecSchema } from "../src/lib/convert.ts";
+import { renameFree } from "../src/lib/partials.ts";
 import { SecretBox } from "../src/lib/secret-box.ts";
 import { AuditService } from "../src/services/audit.service.ts";
 import { AuthService } from "../src/services/auth.service.ts";
 import { convertJobOptionsSchema } from "../src/services/convert.service.ts";
 import { FsService } from "../src/services/fs.service.ts";
-import { PathService } from "../src/services/path.service.ts";
+import { liesWithin, PathService } from "../src/services/path.service.ts";
 import { PermissionService } from "../src/services/permission.service.ts";
 import { PreferenceService } from "../src/services/preference.service.ts";
 import { RootService } from "../src/services/root.service.ts";
@@ -72,6 +73,18 @@ async function harness(t, folders = ["family", "other"]) {
 function patchable() {
   const originals = { ...fsp };
   return () => Object.assign(fsp, originals);
+}
+
+/** Numbers files the way network and union mounts may, with all 64 bits, of which a plain stat keeps 53. */
+function numberFilesLarge() {
+  for (const ask of ["lstat", "stat"]) {
+    const original = fsp[ask];
+    fsp[ask] = async (target, options) => {
+      const { ino } = await original(target, { bigint: true });
+      const large = (1n << 62n) + (ino % 256n);
+      return Object.assign(await original(target, options), { ino: options?.bigint ? large : Number(large) });
+    };
+  }
 }
 
 const fail = (code) => Object.assign(new Error(`simulated ${code}`), { code });
@@ -274,9 +287,8 @@ test("a folder can't go into itself through a location that is another's folder 
   // The second mount is told apart from the folder it shows only by its path: on disk it is the same folder.
   const mount = path.join(dataDir, "photos");
   const real = await fsp.realpath(mount);
-  const same = await stat(inner);
   const statOf = fsp.stat;
-  fsp.stat = async (target, options) => (path.resolve(String(target)) === mount || path.resolve(String(target)) === real ? same : statOf(target, options));
+  fsp.stat = async (target, options) => (path.resolve(String(target)) === mount || path.resolve(String(target)) === real ? statOf(inner, options) : statOf(target, options));
 
   // Refused before it is queued, and again before it runs.
   await assert.rejects(run("copy", [{ rootSlug: "data", path: "/photos" }], { rootSlug: "photos", path: "/Albums" }), { code: "TARGET_INSIDE_SOURCE" });
@@ -465,13 +477,7 @@ test("files that are hard links of one another are renamed together", async (t) 
 test("files whose inode numbers are too large to tell apart as numbers are renamed together", async (t) => {
   const h = await harness(t);
   for (const name of ["a.txt", "b.txt", "c.txt"]) await writeFile(path.join(h.family, name), name);
-  // Network and union mounts number files with all 64 bits, of which a plain stat keeps 53.
-  const { lstat } = fsp;
-  fsp.lstat = async (target, options) => {
-    const { ino } = await lstat(target, { bigint: true });
-    const large = (1n << 62n) + (ino % 256n);
-    return Object.assign(await lstat(target, options), { ino: options?.bigint ? large : Number(large) });
-  };
+  numberFilesLarge();
 
   await h.fsService.renameMany(h.actor, "family", [{ path: "/a.txt", name: "b.txt" }, { path: "/b.txt", name: "a.txt" }, { path: "/c.txt", name: "1.txt" }]);
   assert.deepEqual((await readdir(h.family)).sort(), ["1.txt", "a.txt", "b.txt"]);
@@ -496,4 +502,42 @@ test("a batch may change only the case of names, and hand one on under another c
   await assert.rejects(h.fsService.renameMany(h.actor, "family", [{ path: "/A.txt", name: "KEPT.txt" }]), { code: "TARGET_EXISTS" });
   await assert.rejects(h.fsService.renameMany(h.actor, "family", [{ path: "/A.txt", name: "1.txt" }, { path: "/a.txt", name: "2.txt" }]), { code: "INVALID_PATH" });
   assert.equal(await read(path.join(h.family, "kept.txt")), "kept.txt");
+});
+
+test("a rename never takes the place of a file that only seems to be the one renamed", async (t) => {
+  const h = await harness(t);
+  const at = (name) => path.join(h.family, name);
+  for (const name of ["a.txt", "Taken.txt"]) await writeFile(at(name), name);
+  await fsp.link(at("a.txt"), at("link.txt"));
+  // Renaming a file onto a hard link of it does nothing, and says it went well.
+  await assert.rejects(renameFree(at("a.txt"), at("link.txt")), { code: "TARGET_EXISTS" });
+
+  numberFilesLarge();
+  await assert.rejects(renameFree(at("a.txt"), at("Taken.txt")), { code: "TARGET_EXISTS" });
+  // On a volume that ignores case the name is taken; on any other it is free.
+  if (await exists(at("taken.txt"))) await assert.rejects(h.fsService.rename(h.actor, "family", "/a.txt", "taken.txt"), { code: "TARGET_EXISTS" });
+  assert.equal(await read(at("Taken.txt")), "Taken.txt");
+  assert.equal((await h.fsService.rename(h.actor, "family", "/a.txt", "A.txt")).path, "/A.txt");
+});
+
+test("folders whose inode numbers are too large to tell apart as numbers do not hold one another", async (t) => {
+  const h = await harness(t);
+  await mkdir(path.join(h.family, "inner"));
+  numberFilesLarge();
+  assert.equal(await liesWithin(h.other, h.family), false);
+  assert.equal(await liesWithin(path.join(h.family, "inner"), h.family), true);
+});
+
+test("a hard link of a file in another folder is not the file itself", async (t) => {
+  const h = await harness(t);
+  await writeFile(path.join(h.family, "a.txt"), "shared");
+  await fsp.link(path.join(h.family, "a.txt"), path.join(h.other, "a.txt"));
+  const sources = [{ rootSlug: "family", path: "/a.txt" }];
+  const same = async (rootSlug) => (await h.tasks.transferConflicts(h.actor, { sources, destination: { rootSlug, path: "/" } })).conflicts.map((conflict) => conflict.same);
+  assert.deepEqual([await same("other"), await same("family")], [[false], [true]]);
+
+  const task = await h.run("move", sources, { rootSlug: "other", path: "/" }, { "a.txt": "replace" });
+  assert.equal(task.status, "done", task.error_message);
+  assert.deepEqual([await readdir(h.family), await readdir(h.other)], [[], ["a.txt"]]);
+  assert.equal(await read(path.join(h.other, "a.txt")), "shared");
 });

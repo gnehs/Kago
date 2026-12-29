@@ -7,11 +7,11 @@ import { pipeline } from "node:stream/promises";
 import { lookup } from "mime-types";
 import { z } from "zod";
 import { AppError } from "../lib/errors.js";
-import { assertNameAvailable, keptName, nfc, sameNameIgnoringCase } from "../lib/filename.js";
+import { assertNameAvailable, foldName, isSameEntry, keptName, nfc, sameNameIgnoringCase } from "../lib/filename.js";
 import { fileTagSchema, readFileTags, writeFileTags, type FileTag } from "../lib/file-tags.js";
 import { MAX_SQLITE_PAGE, sqliteOverview, sqliteRows } from "../lib/sqlite-preview.js";
 import { isPictureFormat, parseSubtitleName } from "../lib/subtitles.js";
-import { clearPartials, partialPath } from "../lib/partials.js";
+import { clearPartials, partialPath, renameFree } from "../lib/partials.js";
 import { limiter, treeConcurrency } from "../lib/tree-ops.js";
 import { isSystemFile, UPLOAD_PARTIAL } from "../lib/system-files.js";
 import { Thumbnailer, type Crop, type ThumbnailSource } from "../lib/thumbnailer.js";
@@ -669,14 +669,9 @@ export class FsService {
       if (target.logicalPath !== source.logicalPath) await this.storage.remote.move(source.root, source.logicalPath, target.logicalPath, directory);
       return renamed();
     }
-    const sourceStat = await fsp.lstat(source.absolutePath);
     await assertNameAvailable(path.dirname(target.absolutePath), path.basename(target.absolutePath), path.basename(source.absolutePath));
     // The source may answer to the new name itself (NFD -> NFC, or a case change on a case-insensitive volume); anything else there is a clash.
-    const occupant = await fsp.lstat(target.absolutePath).catch(() => null);
-    if (occupant && (occupant.dev !== sourceStat.dev || occupant.ino !== sourceStat.ino)) {
-      throw new AppError(409, "Target already exists", "TARGET_EXISTS");
-    }
-    await fsp.rename(source.absolutePath, target.absolutePath);
+    await renameFree(source.absolutePath, target.absolutePath);
     return renamed();
   }
 
@@ -710,23 +705,18 @@ export class FsService {
     }
 
     const onDisk = (move: Move, logicalPath: string) => path.join(move.source.root.base_path, logicalPath.slice(1));
-    // An inode is no name for an entry: hard links share one. It only confirms that two spellings are the same entry,
-    // and is read whole, as network and union mounts use more digits of it than a number holds.
-    const inode = (absolutePath: string) => fsp.lstat(absolutePath, { bigint: true }).catch(() => null);
-    // Ends in upper case, which writes out letters such as ß the way a volume that ignores case compares them.
-    const fold = (logicalPath: string) => nfc(nfc(logicalPath).toLowerCase().toUpperCase());
     const places = new Map<string, Set<Move>>();
     const place = (move: Move) => {
-      const key = fold(move.at);
+      const key = foldName(move.at);
       places.set(key, (places.get(key) ?? new Set()).add(move));
     };
     moves.forEach(place);
     /** What has a move's target name now: one of the moves, "other" for any other entry, or null when the name is free. */
     const occupant = async (move: Move): Promise<Move | "other" | null> => {
       const { root, logicalPath } = move.target;
-      const there = remote ? null : await inode(move.target.absolutePath);
-      if (remote ? !(await this.storage.remote.stat(root, logicalPath)) : !there) return null;
-      const alike = [...(places.get(fold(logicalPath)) ?? [])];
+      const there = await (remote ? this.storage.remote.stat(root, logicalPath) : fsp.lstat(move.target.absolutePath).catch(() => null));
+      if (!there) return null;
+      const alike = [...(places.get(foldName(logicalPath)) ?? [])];
       const exact = alike.find((other) => other.at === logicalPath);
       if (exact) return exact;
       if (remote) {
@@ -736,8 +726,7 @@ export class FsService {
         return listed.some((entry) => entry.name === path.posix.basename(logicalPath)) ? "other" : null;
       }
       for (const other of alike) {
-        const stat = await inode(onDisk(other, other.at));
-        if (stat && stat.dev === there!.dev && stat.ino === there!.ino) return other;
+        if (await isSameEntry(onDisk(other, other.at), move.target.absolutePath)) return other;
       }
       return "other";
     };
@@ -772,7 +761,7 @@ export class FsService {
       const from = move.at;
       await relocate(move, from, to);
       done.push({ move, from, to });
-      places.get(fold(from))!.delete(move);
+      places.get(foldName(from))!.delete(move);
       move.at = to;
       place(move);
     };

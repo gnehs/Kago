@@ -170,11 +170,11 @@ export const isLocalTrash = (logicalPath: string) => logicalPath.split("/").find
 export async function liesWithin(inner: string, outer: string): Promise<boolean> {
   const relative = path.relative(path.resolve(outer), path.resolve(inner));
   if (relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative))) return true;
-  const folder = await fs.stat(outer).catch(() => null);
+  const folder = await fs.stat(outer, { bigint: true }).catch(() => null);
   // A disk that numbers nothing cannot say which folder is which.
-  if (!folder || folder.ino === 0) return false;
+  if (!folder || folder.ino === 0n) return false;
   for (let current = path.resolve(inner); ; current = path.dirname(current)) {
-    const stat = await fs.stat(current).catch(() => null);
+    const stat = await fs.stat(current, { bigint: true }).catch(() => null);
     if (stat && stat.dev === folder.dev && stat.ino === folder.ino) return true;
     if (path.dirname(current) === current) return false;
   }

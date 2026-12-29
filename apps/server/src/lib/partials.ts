@@ -3,6 +3,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import { workerData } from "node:worker_threads";
 import { errnoIs, AppError } from "./errors.js";
+import { isSameEntry } from "./filename.js";
 import { logger } from "./logger.js";
 import { COPY_PARTIAL, UPLOAD_PARTIAL } from "./system-files.js";
 
@@ -58,7 +59,6 @@ export async function clearPartials(folder: string): Promise<void> {
  * entry itself may answer to the new name, as it does when no more than its spelling changes.
  */
 export async function renameFree(from: string, to: string): Promise<void> {
-  const [moving, there] = await Promise.all([fsp.lstat(from), fsp.lstat(to).catch(() => null)]);
-  if (there && (there.dev !== moving.dev || there.ino !== moving.ino)) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
+  if ((await fsp.lstat(to).catch(() => null)) && !(await isSameEntry(from, to))) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
   await fsp.rename(from, to);
 }

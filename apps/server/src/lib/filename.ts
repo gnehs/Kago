@@ -23,6 +23,24 @@ export const sameName = (a: string, b: string) => a === b || nfc(a) === nfc(b);
 /** Whether a volume that ignores case could take the two for one name. */
 export const sameNameIgnoringCase = (a: string, b: string) => nfc(a).toLowerCase() === nfc(b).toLowerCase();
 
+/** A key names share that a volume could take for one. It ends in upper case, which writes out letters such as ß the way such a volume does. */
+export const foldName = (value: string) => nfc(nfc(value).toLowerCase().toUpperCase());
+
+/**
+ * Whether two paths on disk lead to one and the same entry, be it under another spelling of its name or through a
+ * folder mounted twice. The inode alone does not tell, as hard links share one; so the name and the folder have to
+ * agree as well. It is read whole: network and union mounts use more digits of it than a number holds.
+ */
+export async function isSameEntry(a: string, b: string): Promise<boolean> {
+  if (foldName(path.basename(a)) !== foldName(path.basename(b)) || !(await sameInode(fsp.lstat, a, b))) return false;
+  return path.dirname(a) === path.dirname(b) || sameInode(fsp.stat, path.dirname(a), path.dirname(b));
+}
+
+async function sameInode(ask: typeof fsp.stat, a: string, b: string): Promise<boolean> {
+  const [one, other] = await Promise.all([a, b].map((target) => ask(target, { bigint: true }).catch(() => null)));
+  return Boolean(one && other && one.dev === other.dev && one.ino === other.ino);
+}
+
 /** Plain ASCII but for `;`, `K` and the backtick, each of which another character reads the same as once normalised. */
 const ONE_SPELLING = /^[ -:<-JL-_a-~]+$/;
 

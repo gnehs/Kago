@@ -10,7 +10,7 @@ import { rows } from "../db/db.js";
 import { ConvertStopped } from "../lib/convert.js";
 import { AppError, errnoIs, fileSystemRefusal } from "../lib/errors.js";
 import { fileRefSchema } from "../lib/file-ref.js";
-import { nfc, safeRelativeZipPath, sameName, sameNameIgnoringCase } from "../lib/filename.js";
+import { isSameEntry, nfc, safeRelativeZipPath, sameName, sameNameIgnoringCase } from "../lib/filename.js";
 import { id } from "../lib/ids.js";
 import { logger } from "../lib/logger.js";
 import { bytesToCarry, collectPathStats, copyTree, countEntries, freeName, limiter, mergeTree, movePath, nearestFolder, recoverRemoteReplaced, recoverReplaced, removeTree, replacePath, StoredNames, swapIn, swapInRemote, treeConcurrency, treeLimiter, assertTargetOutsideSource, type Clash, type FileHooks, type FolderEntry, type PathStats } from "../lib/tree-ops.js";
@@ -354,8 +354,7 @@ export class TaskService {
       // An entry found under another case is on a volume that does not mind it.
       return sameName(name, this.storage.name(source)) ? source.logicalPath === there : sameNameIgnoringCase(source.logicalPath, there);
     }
-    const [one, other] = await Promise.all([fsp.lstat(source.absolutePath), fsp.lstat(path.join(folder.absolutePath, name))]);
-    return one.dev === other.dev && one.ino === other.ino;
+    return isSameEntry(source.absolutePath, path.join(folder.absolutePath, name));
   }
 
   /** Whether the source lies inside the entry `name` of a folder, which then cannot make way for it. */
