@@ -686,8 +686,8 @@ export class FsService {
    * Either all of them are renamed or none is.
    */
   async renameMany(actor: Actor, rootSlug: string, items: Array<{ path: string; name: string }>) {
-    // `id` tells an entry from the others, and `at` is where it is for now.
-    type Move = { source: SafePath; target: SafePath; id: string; at: string; directory: boolean };
+    // `at` is where the entry is for now, which tells it from the others.
+    type Move = { source: SafePath; target: SafePath; at: string; directory: boolean };
     const atOnce = limiter(treeConcurrency);
     const moves = await Promise.all(
       items.map((item) =>
@@ -696,38 +696,51 @@ export class FsService {
           this.permissions.require(actor, "edit", source.root, source.logicalPath);
           if (source.logicalPath === "/") throw new AppError(400, "Invalid path", "INVALID_PATH");
           const target = await this.paths.resolveForCreate(rootSlug, path.posix.join(path.posix.dirname(source.logicalPath), item.name));
-          return { source, target, id: source.logicalPath, at: source.logicalPath, directory: false };
+          return { source, target, at: source.logicalPath, directory: false };
         })
       )
     );
     const remote = isRemote(moves[0]!.source.root);
-    // On disk an entry is known by what it is rather than by its spelling, which a volume may take more than one of.
-    const identity = async (absolutePath: string) => {
-      const stat = await fsp.lstat(absolutePath).catch(() => null);
-      return stat && `${stat.dev}:${stat.ino}`;
-    };
-    /** What is at a move's target now, as the `id` it would have as a source; null when the name is free. */
-    const occupant = async (move: Move) => {
-      const { target } = move;
-      if (!remote) return identity(target.absolutePath);
-      if (!(await this.storage.remote.stat(target.root, target.logicalPath))) return null;
-      // A remote that ignores case answers for the entry itself under its new case: only a listing tells the spellings apart.
-      if (!sameNameIgnoringCase(target.logicalPath, move.at)) return target.logicalPath;
-      const folder = path.posix.dirname(target.logicalPath);
-      const there = (await this.storage.remote.list(target.root, folder)).find((entry) => entry.name === path.posix.basename(target.logicalPath));
-      return there ? target.logicalPath : null;
-    };
-    for (const move of moves) {
-      if (remote) {
+    if (new Set(moves.map(({ source }) => (remote ? source.logicalPath : source.absolutePath))).size < moves.length) throw new AppError(400, "Invalid path", "INVALID_PATH");
+    if (remote) {
+      for (const move of moves) {
         if (this.storage.isFixed(move.source.root, move.source.logicalPath)) throw sharesAreFixed();
         move.directory = (await this.storage.stat(move.source)).isDirectory();
-      } else {
-        move.id = (await identity(move.source.absolutePath)) ?? move.id;
-        move.at = move.source.absolutePath;
       }
     }
-    const ids = new Set(moves.map((move) => move.id));
-    if (ids.size < moves.length) throw new AppError(400, "Invalid path", "INVALID_PATH");
+
+    const onDisk = (move: Move, logicalPath: string) => path.join(move.source.root.base_path, logicalPath.slice(1));
+    // An inode is no name for an entry: hard links share one. It only confirms that two spellings are the same entry,
+    // and is read whole, as network and union mounts use more digits of it than a number holds.
+    const inode = (absolutePath: string) => fsp.lstat(absolutePath, { bigint: true }).catch(() => null);
+    // Ends in upper case, which writes out letters such as ß the way a volume that ignores case compares them.
+    const fold = (logicalPath: string) => nfc(nfc(logicalPath).toLowerCase().toUpperCase());
+    const places = new Map<string, Set<Move>>();
+    const place = (move: Move) => {
+      const key = fold(move.at);
+      places.set(key, (places.get(key) ?? new Set()).add(move));
+    };
+    moves.forEach(place);
+    /** What has a move's target name now: one of the moves, "other" for any other entry, or null when the name is free. */
+    const occupant = async (move: Move): Promise<Move | "other" | null> => {
+      const { root, logicalPath } = move.target;
+      const there = remote ? null : await inode(move.target.absolutePath);
+      if (remote ? !(await this.storage.remote.stat(root, logicalPath)) : !there) return null;
+      const alike = [...(places.get(fold(logicalPath)) ?? [])];
+      const exact = alike.find((other) => other.at === logicalPath);
+      if (exact) return exact;
+      if (remote) {
+        // A remote that ignores case answers for the entry itself under its new case: only a listing tells the spellings apart.
+        if (!sameNameIgnoringCase(logicalPath, move.at)) return "other";
+        const listed = await this.storage.remote.list(root, path.posix.dirname(logicalPath));
+        return listed.some((entry) => entry.name === path.posix.basename(logicalPath)) ? "other" : null;
+      }
+      for (const other of alike) {
+        const stat = await inode(onDisk(other, other.at));
+        if (stat && stat.dev === there!.dev && stat.ino === there!.ino) return other;
+      }
+      return "other";
+    };
 
     // Folder by folder: no two may end up with one name, and none with the name of an entry that is staying.
     const folders = new Map<string, Move[]>();
@@ -746,44 +759,42 @@ export class FsService {
         if (taken.has(name)) throw new AppError(409, "Multiple sources resolve to the same target", "TARGET_COLLISION");
         taken.add(name);
         if (staying.has(name)) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
-        if (!remote) {
-          const there = await occupant(move);
-          if (there !== null && !ids.has(there)) throw new AppError(409, "Target already exists", "TARGET_EXISTS");
-        }
+        if (!remote && (await occupant(move)) === "other") throw new AppError(409, "Target already exists", "TARGET_EXISTS");
       }
     }
 
-    const relocate = (move: Move, from: string, to: string) => (remote ? this.storage.remote.move(move.source.root, from, to, move.directory) : fsp.rename(from, to));
-    const destination = (move: Move) => (remote ? move.target.logicalPath : move.target.absolutePath);
+    const relocate = (move: Move, from: string, to: string) => (remote ? this.storage.remote.move(move.source.root, from, to, move.directory) : fsp.rename(onDisk(move, from), onDisk(move, to)));
     const changed = moves.filter((move) => move.target.logicalPath !== move.source.logicalPath);
-    const pending = new Map(changed.map((move) => [move.id, move]));
+    const pending = new Set(changed);
     const done: Array<{ move: Move; from: string; to: string }> = [];
     const aside = new Set<Move>();
     const step = async (move: Move, to: string) => {
       const from = move.at;
       await relocate(move, from, to);
       done.push({ move, from, to });
+      places.get(fold(from))!.delete(move);
       move.at = to;
+      place(move);
     };
     try {
       while (pending.size > 0) {
         let progressed = false;
-        for (const move of [...pending.values()]) {
+        for (const move of [...pending]) {
           const there = await occupant(move);
-          if (there !== null && there !== move.id) {
+          if (there !== null && there !== move) {
             // Whoever has the name is about to give it up.
-            if (pending.has(there)) continue;
+            if (there !== "other" && pending.has(there)) continue;
             throw new AppError(409, "Target already exists", "TARGET_EXISTS");
           }
-          await step(move, destination(move));
-          pending.delete(move.id);
+          await step(move, move.target.logicalPath);
+          pending.delete(move);
           progressed = true;
         }
         if (progressed) continue;
         // The names left go round in a ring: one entry steps aside under a name of its own, which frees the next.
-        const move = [...pending.values()].find((candidate) => !aside.has(candidate))!;
+        const move = [...pending].find((candidate) => !aside.has(candidate))!;
         aside.add(move);
-        await step(move, path.join(path.dirname(destination(move)), `.kago-rename-${randomUUID()}`));
+        await step(move, path.posix.join(path.posix.dirname(move.target.logicalPath), `.kago-rename-${randomUUID()}`));
       }
     } catch (error) {
       for (const { move, from, to } of done.reverse()) await relocate(move, to, from).catch(() => undefined);

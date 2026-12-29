@@ -440,3 +440,60 @@ test("a new name is refused when what is there only reads the same", async (t) =
   await writeFile(path.join(family, "plain.txt"), "there");
   await assert.rejects(fsService.mkdir(actor, "family", "/", "plain.txt"), { code: "TARGET_EXISTS" });
 });
+
+test("files that are hard links of one another are renamed together", async (t) => {
+  const h = await harness(t);
+  await writeFile(path.join(h.family, "a.txt"), "shared");
+  await fsp.link(path.join(h.family, "a.txt"), path.join(h.family, "b.txt"));
+  await writeFile(path.join(h.family, "c.txt"), "c");
+
+  // The two links trade names with a file of its own, so each has to wait for another to give its name up.
+  await h.fsService.renameMany(h.actor, "family", [{ path: "/a.txt", name: "b.txt" }, { path: "/b.txt", name: "c.txt" }, { path: "/c.txt", name: "a.txt" }]);
+  assert.deepEqual((await readdir(h.family)).sort(), ["a.txt", "b.txt", "c.txt"]);
+  assert.deepEqual(await Promise.all(["a.txt", "b.txt", "c.txt"].map((name) => read(path.join(h.family, name)))), ["c", "shared", "shared"]);
+
+  await h.fsService.renameMany(h.actor, "family", [{ path: "/b.txt", name: "1.txt" }, { path: "/c.txt", name: "2.txt" }]);
+  assert.deepEqual((await readdir(h.family)).sort(), ["1.txt", "2.txt", "a.txt"]);
+
+  // A link that is staying keeps its name.
+  await assert.rejects(h.fsService.renameMany(h.actor, "family", [{ path: "/1.txt", name: "2.txt" }]), { code: "TARGET_EXISTS" });
+  // One entry named twice is still refused.
+  await assert.rejects(h.fsService.renameMany(h.actor, "family", [{ path: "/1.txt", name: "3.txt" }, { path: "/1.txt", name: "4.txt" }]), { code: "INVALID_PATH" });
+  assert.deepEqual((await readdir(h.family)).sort(), ["1.txt", "2.txt", "a.txt"]);
+});
+
+test("files whose inode numbers are too large to tell apart as numbers are renamed together", async (t) => {
+  const h = await harness(t);
+  for (const name of ["a.txt", "b.txt", "c.txt"]) await writeFile(path.join(h.family, name), name);
+  // Network and union mounts number files with all 64 bits, of which a plain stat keeps 53.
+  const { lstat } = fsp;
+  fsp.lstat = async (target, options) => {
+    const { ino } = await lstat(target, { bigint: true });
+    const large = (1n << 62n) + (ino % 256n);
+    return Object.assign(await lstat(target, options), { ino: options?.bigint ? large : Number(large) });
+  };
+
+  await h.fsService.renameMany(h.actor, "family", [{ path: "/a.txt", name: "b.txt" }, { path: "/b.txt", name: "a.txt" }, { path: "/c.txt", name: "1.txt" }]);
+  assert.deepEqual((await readdir(h.family)).sort(), ["1.txt", "a.txt", "b.txt"]);
+  assert.deepEqual(await Promise.all(["1.txt", "a.txt", "b.txt"].map((name) => read(path.join(h.family, name)))), ["c.txt", "b.txt", "a.txt"]);
+});
+
+test("a batch may change only the case of names, and hand one on under another case", async (t) => {
+  const h = await harness(t);
+  for (const name of ["a.txt", "b.txt", "stra\u00dfe.txt", "kept.txt"]) await writeFile(path.join(h.family, name), name);
+  await h.fsService.renameMany(h.actor, "family", [{ path: "/a.txt", name: "B.txt" }, { path: "/b.txt", name: "A.txt" }, { path: "/stra\u00dfe.txt", name: "STRASSE.txt" }]);
+  assert.deepEqual((await readdir(h.family)).sort(), ["A.txt", "B.txt", "STRASSE.txt", "kept.txt"]);
+  assert.equal(await read(path.join(h.family, "A.txt")), "b.txt");
+  assert.equal(await read(path.join(h.family, "B.txt")), "a.txt");
+
+  // The capital of ß is a letter of its own, which upper case alone would not bring together with it.
+  await writeFile(path.join(h.family, "GRO\u1e9e.txt"), "gross");
+  await h.fsService.renameMany(h.actor, "family", [{ path: "/GRO\u1e9e.txt", name: "gro\u00df.txt" }]);
+  assert.ok((await readdir(h.family)).includes("gro\u00df.txt"));
+
+  // Only a volume that ignores case takes these for names already in use.
+  if (!(await exists(path.join(h.family, "KEPT.txt")))) return;
+  await assert.rejects(h.fsService.renameMany(h.actor, "family", [{ path: "/A.txt", name: "KEPT.txt" }]), { code: "TARGET_EXISTS" });
+  await assert.rejects(h.fsService.renameMany(h.actor, "family", [{ path: "/A.txt", name: "1.txt" }, { path: "/a.txt", name: "2.txt" }]), { code: "INVALID_PATH" });
+  assert.equal(await read(path.join(h.family, "kept.txt")), "kept.txt");
+});
