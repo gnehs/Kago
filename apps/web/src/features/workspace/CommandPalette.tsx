@@ -251,7 +251,7 @@ function Palette({ roots, isAdmin, onClose }: { roots: Root[]; isAdmin: boolean;
                 aria-selected={itemIndex === index}
                 data-row={itemIndex}
                 tabIndex={-1}
-                className={cn("flex h-9 w-full items-center gap-3 rounded-md px-3 text-left outline-none [&>.lucide:not([style])]:text-muted pointer-coarse:h-11", itemIndex === index && "kago-selection")}
+                className={cn("flex h-9 w-full items-center gap-3 rounded-md px-3 text-left outline-none [&>.lucide:not([style])]:text-muted pointer-coarse:h-11", itemIndex === index && "kago-highlight")}
                 onMouseMove={() => itemIndex !== index && setIndex(itemIndex)}
                 onClick={(event) => open(item, event.metaKey || event.ctrlKey)}
               >

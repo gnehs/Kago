@@ -23,6 +23,7 @@
   --kago-accent-fg: #ffffff;
   --kago-accent-soft: #e6eafc;
   --kago-hover: rgb(22 30 66 / 0.055);
+  --kago-highlight: rgb(22 30 66 / 0.09);
   --kago-danger: #c9302c;
   --kago-warning: #b54708;
   --kago-success: #17804a;
@@ -140,6 +141,7 @@
   --kago-accent-fg: #10142a;
   --kago-accent-soft: #262e55;
   --kago-hover: rgb(200 212 255 / 0.07);
+  --kago-highlight: rgb(214 222 255 / 0.12);
   --kago-danger: #f97066;
   --kago-warning: #f5b54a;
   --kago-success: #4cc38a;
@@ -716,10 +718,11 @@
     background: var(--kago-picked);
   }
 
-  /* The row of a menu under the pointer. */
+  /* The row of a menu or of quick open that is pointed at: a wash the glass shows through. Blue is for what has been chosen. */
+  .kago-highlight,
   .kago-menu-item[data-highlighted],
   button.kago-menu-item:focus {
-    background: var(--kago-picked);
+    background: var(--kago-highlight);
   }
 
   .kago-menu-item.text-danger[data-highlighted] {

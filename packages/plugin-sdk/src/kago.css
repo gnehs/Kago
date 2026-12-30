@@ -132,7 +132,7 @@
 }
 
 :where(.kago-menu-item:hover, .kago-menu-item:focus) {
-  background: color-mix(in srgb, var(--kago-accent) 16%, transparent);
+  background: color-mix(in srgb, var(--kago-text) 10%, transparent);
 }
 
 /* The name of an icon-only button, shown over it once the pointer rests there. */
