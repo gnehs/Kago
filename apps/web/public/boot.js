@@ -11,5 +11,5 @@
   if (theme !== "light" && theme !== "dark") theme = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   document.documentElement.dataset.theme = theme;
   var bar = document.querySelector('meta[name="theme-color"]');
-  if (bar) bar.content = theme === "dark" ? "#3a3e44" : "#f7f8fa";
+  if (bar) bar.content = theme === "dark" ? "#17181b" : "#f6f7fb";
 })();

@@ -6,28 +6,28 @@ import type { WindowControlsPref } from "@/lib/prefs";
  */
 const palettes = {
   light: {
-    canvas: "#e7eaf1",
-    topbar: "#dadfea",
+    canvas: "#e3e7f1",
+    topbar: "#f3f4f8",
     window: "#ffffff",
-    edge: "#cfd5e2",
+    edge: "#d9dade",
     chrome: "#ffffff",
-    sidebar: "#f7f8fb",
-    line: "#e5e8ef",
-    text: "#c6ccd9",
-    control: "#b9c0d0",
-    tile: "#e7eaf1"
+    sidebar: "#f6f6f8",
+    line: "#e9e9ec",
+    text: "#cfd0d6",
+    control: "#bfc0c7",
+    tile: "#ececef"
   },
   dark: {
-    canvas: "#0f1118",
-    topbar: "#191c26",
-    window: "#191c26",
-    edge: "#3a4154",
-    chrome: "#191c26",
-    sidebar: "#1e222d",
-    line: "#2a2f3d",
-    text: "#454d62",
-    control: "#5b647c",
-    tile: "#272c3a"
+    canvas: "#141519",
+    topbar: "#1b1c1f",
+    window: "#1b1c1f",
+    edge: "#3b3c42",
+    chrome: "#1b1c1f",
+    sidebar: "#212226",
+    line: "#2b2c31",
+    text: "#4a4c54",
+    control: "#62646c",
+    tile: "#2e2f35"
   }
 } as const;
 

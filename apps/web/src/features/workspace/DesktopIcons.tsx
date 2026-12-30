@@ -171,7 +171,7 @@ function DesktopIconBody({ icon, label, tone }: { icon: ReactNode; label: string
         than the ones beside it, and the rows stop lining up. The room above and below is for the shadow, which is
         cut off where the line is. Over a picture the name has to carry its own contrast.
       */}
-      <span className="-my-1 w-full truncate py-1 text-center leading-tight group-data-[wallpaper]/canvas:text-white group-data-[wallpaper]/canvas:[text-shadow:0_1px_3px_rgb(0_0_0/0.85)]">{label}</span>
+      <span className="-my-1 w-full truncate py-1 text-center leading-tight group-data-[wallpaper]/canvas:text-white group-data-[wallpaper]/canvas:[text-shadow:0_0_2px_rgb(0_0_0/0.55),0_1px_3px_rgb(0_0_0/0.6),0_1px_10px_rgb(0_0_0/0.45)]">{label}</span>
     </>
   );
 }

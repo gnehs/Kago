@@ -57,6 +57,7 @@ export function Workspace({ user }: { user: Actor }) {
   }, [frontTitle]);
 
   useRealtime(user.id, sync.onRemoteChange);
+  const wallpaper = useSettingsStore((state) => state.settings.wallpaper);
   useTaskToasts();
   useUploadToasts();
   useShortcuts({ enabled: !paletteOpen, onOpenPalette: openPalette });
@@ -71,8 +72,10 @@ export function Workspace({ user }: { user: Actor }) {
 
   return (
     <div className="kago-canvas flex h-full flex-col text-ink">
+      {/* Behind the bar too, which is glass. */}
+      {wallpaper ? <img key={wallpaper} alt="" aria-hidden draggable={false} src={wallpaperUrl(wallpaper)} className="pointer-events-none absolute inset-0 size-full object-cover select-none" /> : null}
       <TopBar user={user} onOpenPalette={openPalette} />
-      <main className="flex min-h-0 min-w-0 flex-1">
+      <main className="z-0 flex min-h-0 min-w-0 flex-1">
         {sync.isLoading || roots.isLoading || !settingsReady ? (
           <div className="flex-1"><KagoLoading /></div>
         ) : (
@@ -90,7 +93,7 @@ function Canvas({ roots, user }: { roots: Root[]; user: Actor }) {
   const windows = useWorkspaceStore(fileWindows);
   const appWindows = useWorkspaceStore((state) => state.appWindows);
   const previewWindows = useWorkspaceStore((state) => state.previewWindows);
-  const wallpaper = useSettingsStore((state) => state.settings.wallpaper);
+  const wallpaper = useSettingsStore((state) => Boolean(state.settings.wallpaper));
   const element = useRef<HTMLDivElement>(null);
   // Bumped on resize so canvas-relative children (the shelf) re-clamp.
   const [, setResizeTick] = useState(0);
@@ -113,7 +116,6 @@ function Canvas({ roots, user }: { roots: Root[]; user: Actor }) {
   // does would scroll a hidden box to show it, shifting the whole desktop with nothing to scroll it back.
   return (
     <div ref={element} data-wallpaper={wallpaper ? "" : undefined} className="group/canvas relative isolate min-w-0 flex-1 overflow-clip">
-      {wallpaper ? <img key={wallpaper} alt="" aria-hidden draggable={false} src={wallpaperUrl(wallpaper)} className="pointer-events-none absolute inset-0 size-full object-cover select-none" /> : null}
       <div className="absolute inset-0 max-sm:overflow-y-auto">
         <DesktopIcons roots={roots} isAdmin={user.role === "ADMIN"} />
       </div>

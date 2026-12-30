@@ -76,7 +76,7 @@ export function SettingsLayout({ section, isAdmin, onSection, children }: { sect
                       aria-current={section === item.section ? "page" : undefined}
                       className={cn(
                         "flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left whitespace-nowrap outline-none focus-ring [&>.lucide]:text-muted pointer-coarse:h-10",
-                        section === item.section ? "kago-selection font-medium [&>.lucide]:text-accent" : "hover:bg-hover"
+                        section === item.section ? "kago-highlight font-medium [&>.lucide]:text-ink" : "hover:bg-hover"
                       )}
                       onClick={() => onSection(item.section)}
                     >

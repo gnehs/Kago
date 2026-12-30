@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-/** A titled part of a panel that tells about one thing (the inspector, a picture's info), ruled off from the part above it. */
+/** A titled part of a panel that tells about one thing (the inspector, a picture's info), set apart from the one above it by space alone. */
 export function DetailSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="border-t border-line p-4">
+    <section className="px-4 pt-2 pb-4">
       <h3 className="m-0 mb-2.5 font-semibold">{title}</h3>
       {children}
     </section>

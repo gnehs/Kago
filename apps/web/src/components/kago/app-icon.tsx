@@ -28,17 +28,16 @@ export function KagoAppIcon({ className, children }: { className?: string; child
   return (
     <svg viewBox="0 0 96 96" aria-hidden className={cn("kago-app-icon shrink-0", className)}>
       <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" style={{ stopColor: "color-mix(in oklab, currentColor 72%, #ffffff)" }} />
-        <stop offset="0.55" stopColor="currentColor" />
-        <stop offset="1" style={{ stopColor: "color-mix(in oklab, currentColor 82%, #000000)" }} />
+        <stop offset="0" style={{ stopColor: "color-mix(in oklab, currentColor 86%, #ffffff)" }} />
+        <stop offset="1" style={{ stopColor: "color-mix(in oklab, currentColor 92%, #000000)" }} />
       </linearGradient>
       <linearGradient id={`${id}-rim`} x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0" stopColor="#ffffff" stopOpacity={0.7} />
-        <stop offset="0.5" stopColor="#ffffff" stopOpacity={0.08} />
+        <stop offset="0" stopColor="#ffffff" stopOpacity={0.45} />
+        <stop offset="0.5" stopColor="#ffffff" stopOpacity={0} />
       </linearGradient>
       <path d={TILE} fill={`url(#${id})`} />
-      <path d={TILE} fill="none" stroke={`url(#${id}-rim)`} strokeWidth={2} transform="translate(1.4 1.4) scale(0.971)" />
-      <g style={{ filter: "drop-shadow(0 2px 2px rgb(10 14 40 / 0.3))" }} transform="translate(20.4 20.4) scale(2.3)" fill="#ffffff" stroke="#ffffff" strokeWidth={0} strokeLinecap="round" strokeLinejoin="round">
+      <path d={TILE} fill="none" stroke={`url(#${id}-rim)`} strokeWidth={1.4} transform="translate(1.2 1.2) scale(0.975)" />
+      <g style={{ filter: "drop-shadow(0 1.5px 2px rgb(0 0 0 / 0.14))" }} transform="translate(20.4 20.4) scale(2.3)" fill="#ffffff" stroke="#ffffff" strokeWidth={0} strokeLinecap="round" strokeLinejoin="round">
         {children}
       </g>
     </svg>
@@ -55,7 +54,7 @@ export function KagoAppImage({ src, className, onError }: { src: string; classNa
       <path d={TILE} fill="#ffffff" />
       {/* Drawn as a picture, whatever it is: an SVG shown this way runs nothing and fetches nothing. */}
       <image href={src} x="15" y="15" width="66" height="66" preserveAspectRatio="xMidYMid meet" onError={onError} />
-      <path d={TILE} fill="none" stroke="#141c40" strokeOpacity={0.12} strokeWidth={1.2} />
+      <path d={TILE} fill="none" stroke="#0c0e1c" strokeOpacity={0.12} strokeWidth={1.2} />
     </svg>
   );
 }
@@ -67,7 +66,7 @@ export function KagoAppImage({ src, className, onError }: { src: string; classNa
 export function KagoShortcutMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className={cn("kago-shortcut-mark", className)}>
-      <rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="#ffffff" stroke="#141c40" strokeOpacity={0.16} strokeWidth={1} />
+      <rect x="1.5" y="1.5" width="21" height="21" rx="5" fill="#ffffff" stroke="#0c0e1c" strokeOpacity={0.16} strokeWidth={1} />
       <path d="M7.2 17.6c0-5.2 3-8.4 8.4-8.6" fill="none" stroke="#3047d1" strokeWidth={2.4} strokeLinecap="round" />
       <path d="M12.6 5.6l4.6 3.4-4 4.2" fill="none" stroke="#3047d1" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" />
     </svg>
