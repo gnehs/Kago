@@ -4,7 +4,7 @@ import { KagoTooltip } from "@/components/kago/tooltip";
 import { useWindowHeld, WindowScope } from "@/components/kago/window-scope";
 import { animateWindowBox, animateWindowIn } from "@/lib/motion";
 import { useCompact } from "@/lib/useCompact";
-import { isInteractiveTarget, usePointerDrag } from "@/lib/usePointerDrag";
+import { isInteractiveTarget, isWithinHandle, usePointerDrag } from "@/lib/usePointerDrag";
 import { cn } from "@/lib/utils";
 import { clampWindowPosition, fitAspectSize, getCanvasSize, MIN_WINDOW_HEIGHT, MIN_WINDOW_WIDTH, minimizeWindows, requestCloseWindow, titlebarHeight, useFocused, useWorkspaceStore, type WindowFrame, type WindowPatch } from "@/stores/workspace";
 import { t } from "@/lib/i18n";
@@ -76,7 +76,7 @@ export function KagoWindow({
     >
       <header
         className="kago-chrome flex h-(--kago-titlebar-h) shrink-0 touch-none items-center gap-2 border-b border-line px-2 select-none"
-        onDoubleClick={(event) => !compact && !isInteractiveTarget(event.target) && update({ maximized: !window.maximized })}
+        onDoubleClick={(event) => !compact && isWithinHandle(event) && !isInteractiveTarget(event.target) && update({ maximized: !window.maximized })}
         {...moveHandlers}
       >
         <div className="kago-window-controls">

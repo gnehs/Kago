@@ -13,7 +13,7 @@ export function usePointerDrag<T>(start: (event: React.PointerEvent<HTMLElement>
 
   return {
     onPointerDown(event: React.PointerEvent<HTMLElement>) {
-      if (!event.isPrimary || event.button !== 0) return;
+      if (!event.isPrimary || event.button !== 0 || !isWithinHandle(event)) return;
       const origin = start(event);
       if (origin === null) return;
       event.currentTarget.setPointerCapture(event.pointerId);
@@ -27,6 +27,12 @@ export function usePointerDrag<T>(start: (event: React.PointerEvent<HTMLElement>
     onPointerCancel: end
   };
 }
+
+/**
+ * Whether an event began on the element itself. React also sends it what happens in a menu or dialog opened from
+ * inside it, though that is drawn elsewhere on the page; capturing the pointer there would swallow the click.
+ */
+export const isWithinHandle = (event: React.SyntheticEvent) => event.target instanceof Node && event.currentTarget.contains(event.target);
 
 export function isInteractiveTarget(target: EventTarget | null): boolean {
   // Element, not HTMLElement: the target is often the <svg> icon inside a button.
