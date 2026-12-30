@@ -45,24 +45,6 @@ export function KagoAppIcon({ className, children }: { className?: string; child
   );
 }
 
-/** A location as a tile, where it stands on its own: the same colour as its small icon, with a drive or a server on it. */
-export function KagoLocationTile({ slug, remote, className }: { slug: string; remote?: boolean; className?: string }) {
-  return (
-    <span className="flex shrink-0" style={{ color: `var(--kago-app-${locationTone(slug)})` }}>
-      <KagoAppIcon className={className}>
-        {remote ? (
-          <path d="M5 3.5h14A2.5 2.5 0 0 1 21.5 6v3a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 9V6A2.5 2.5 0 0 1 5 3.5zm0 9h14a2.5 2.5 0 0 1 2.5 2.5v3a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 18v-3A2.5 2.5 0 0 1 5 12.5zM6.5 6.4a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zm0 9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z" fillRule="evenodd" />
-        ) : (
-          <>
-            <path d="M6.9 4.5h10.2a2.2 2.2 0 0 1 2.05 1.4L21.7 12.4H2.3L4.85 5.9A2.2 2.2 0 0 1 6.9 4.5z" fillOpacity={0.62} />
-            <path d="M2.2 11.5h19.6v5.6a2.4 2.4 0 0 1-2.4 2.4H4.6a2.4 2.4 0 0 1-2.4-2.4zm4.3 2.9a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zm3.7 0a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z" fillRule="evenodd" />
-          </>
-        )}
-      </KagoAppIcon>
-    </span>
-  );
-}
-
 /**
  * An app icon made of a picture that is someone else's: the same tile, in white, in either theme, as a logo is drawn
  * for a light ground far more often than for a dark one. The picture is left as it was made.

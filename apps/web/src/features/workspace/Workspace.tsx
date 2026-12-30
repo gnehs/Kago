@@ -15,7 +15,6 @@ import { loadSettings, useSettingsStore, wallpaperUrl } from "@/stores/settings"
 import { activeFileWindow, activeWindowId, fileWindows, folderTitle, setCanvasSize, setRootNames, useWorkspaceStore } from "@/stores/workspace";
 import type { Actor, Root } from "@/types/kago";
 import { CommandPalette } from "./CommandPalette";
-import { DesktopHome } from "./DesktopHome";
 import { DesktopIcons } from "./DesktopIcons";
 import { appRouteFromPath } from "./routes";
 import { TopBar } from "./TopBar";
@@ -77,7 +76,7 @@ export function Workspace({ user }: { user: Actor }) {
         {sync.isLoading || roots.isLoading || !settingsReady ? (
           <div className="flex-1"><KagoLoading /></div>
         ) : (
-          <Canvas roots={rootList} user={user} onOpenPalette={openPalette} />
+          <Canvas roots={rootList} user={user} />
         )}
       </main>
       <CommandPalette open={paletteOpen} roots={rootList} isAdmin={isAdmin} onClose={() => setPaletteOpen(false)} />
@@ -87,7 +86,7 @@ export function Workspace({ user }: { user: Actor }) {
 }
 
 /** The desktop: shortcuts underneath, file, app and preview windows on top, and the workspace-level shelf. */
-function Canvas({ roots, user, onOpenPalette }: { roots: Root[]; user: Actor; onOpenPalette: () => void }) {
+function Canvas({ roots, user }: { roots: Root[]; user: Actor }) {
   const windows = useWorkspaceStore(fileWindows);
   const appWindows = useWorkspaceStore((state) => state.appWindows);
   const previewWindows = useWorkspaceStore((state) => state.previewWindows);
@@ -115,10 +114,8 @@ function Canvas({ roots, user, onOpenPalette }: { roots: Root[]; user: Actor; on
   return (
     <div ref={element} data-wallpaper={wallpaper ? "" : undefined} className="group/canvas relative isolate min-w-0 flex-1 overflow-clip">
       {wallpaper ? <img key={wallpaper} alt="" aria-hidden draggable={false} src={wallpaperUrl(wallpaper)} className="pointer-events-none absolute inset-0 size-full object-cover select-none" /> : null}
-      {/* On a phone the two lie under each other and scroll as one; anywhere wider the icons keep to the left edge. */}
-      <div className="absolute inset-0 flex max-sm:flex-col max-sm:gap-4 max-sm:overflow-y-auto">
+      <div className="absolute inset-0 max-sm:overflow-y-auto">
         <DesktopIcons roots={roots} isAdmin={user.role === "ADMIN"} />
-        <DesktopHome roots={roots} onOpenPalette={onOpenPalette} />
       </div>
       {windows.map((window) => (
         <FileWindowView key={window.id} window={window} roots={roots} />

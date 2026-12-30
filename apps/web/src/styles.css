@@ -658,25 +658,6 @@
     box-shadow: var(--kago-card-shadow);
   }
 
-  /* A card that is pressed to go somewhere: it rises to the pointer and goes down under it. */
-  .kago-lift {
-    transition: translate 140ms ease-out, box-shadow 140ms ease-out;
-  }
-
-  .kago-lift:hover {
-    translate: 0 -2px;
-    box-shadow: var(--kago-card-shadow), var(--kago-shadow-window);
-  }
-
-  .kago-lift:active {
-    translate: 0;
-    box-shadow: var(--kago-card-shadow);
-  }
-
-  .kago-home {
-    animation: kago-fade 160ms ease-out;
-  }
-
   /* Says what something is and cannot be pressed: a badge, an avatar. A flat tint of its own text's colour. */
   .kago-badge {
     background: color-mix(in srgb, currentColor 11%, var(--kago-surface));
