@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 /** What a shortcut without a picture of its own wears: the globe, for somewhere out on the network. */
 const GLOBE = (
-  <KagoAppIcon texture="dots">
+  <KagoAppIcon>
     <circle cx="12" cy="12" r="8.6" fill="none" strokeWidth={2} />
     <path d="M3.4 12h17.2M12 3.4c2.5 2.3 3.8 5.2 3.8 8.6s-1.3 6.3-3.8 8.6c-2.5-2.3-3.8-5.2-3.8-8.6S9.5 5.7 12 3.4z" fill="none" strokeWidth={1.8} />
   </KagoAppIcon>

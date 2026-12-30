@@ -71,17 +71,27 @@ export function ItemPickerDialog({ open, onClose, title, roots, value, onChoose 
   );
 }
 
+/** Asks where something is to go: the same picker, with the folders likely to be meant a press away and a button that says what it does. */
+export function DestinationDialog({ open, scope, onClose, onGone, title, confirmLabel, roots, start, staying, places, onChoose }: { open: boolean; scope: string | null; onClose: () => void; onGone?: () => void; title: string; confirmLabel: string; roots: Root[]; start: FolderRef; staying?: FolderRef; places: FolderRef[]; onChoose: (folder: FolderRef) => void }) {
+  return (
+    <KagoDialog open={open} scope={scope} onClose={onClose} onGone={onGone} title={title} className="w-[min(480px,calc(100%-32px))]">
+      <Picker writable roots={roots} initial={folderOf(start)} staying={staying} places={places} confirmLabel={confirmLabel} onCancel={onClose} onChoose={({ rootSlug, path }) => onChoose({ rootSlug, path })} />
+    </KagoDialog>
+  );
+}
+
 type Tree = { roots: Root[]; selected: PickedItem; expanded: ReadonlySet<string>; select: (item: PickedItem) => void; toggle: (folder: FolderRef) => void; choose: (item: PickedItem) => void; writable?: boolean; /** Files are listed and can be chosen. */ files?: boolean };
 
-function Picker({ roots, initial, writable, files, onCancel, onChoose }: { roots: Root[]; initial: PickedItem; writable?: boolean; files?: boolean; onCancel: () => void; onChoose: (item: PickedItem) => void }) {
+function Picker({ roots, initial, writable, files, places = [], confirmLabel, staying, onCancel, onChoose }: { roots: Root[]; initial: PickedItem; writable?: boolean; files?: boolean; /** Folders a press away above the tree. */ places?: FolderRef[]; /** What choosing does, when it does more than fill in a field. */ confirmLabel?: string; /** Where things are already: opened to show the folders in it, and not a place to choose. */ staying?: FolderRef; onCancel: () => void; onChoose: (item: PickedItem) => void }) {
   const queryClient = useQueryClient();
   const offered = useMemo(() => (writable ? roots.filter((root) => !root.readonly) : roots), [roots, writable]);
   const [selected, setSelected] = useState<PickedItem>(() => (offered.some((root) => root.slug === initial.rootSlug) ? initial : folderOf({ rootSlug: offered[0]?.slug ?? "", path: "/" })));
   // Opened down to where it points, so the item chosen last is in sight.
-  const [expanded, setExpanded] = useState(() => new Set(lineage(selected).slice(0, -1).map(keyOf).concat(offered.length === 1 ? [keyOf({ rootSlug: offered[0]!.slug, path: "/" })] : [])));
+  const [expanded, setExpanded] = useState(() => new Set(lineage(selected).slice(0, staying ? undefined : -1).map(keyOf).concat(offered.length === 1 ? [keyOf({ rootSlug: offered[0]!.slug, path: "/" })] : [])));
   const [naming, setNaming] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const root = offered.find((item) => item.slug === selected.rootSlug);
+  const stays = (folder: FolderRef) => Boolean(staying) && keyOf(folder) === keyOf(staying!);
   const expand = (folder: FolderRef) => setExpanded((current) => new Set(current).add(keyOf(folder)));
 
   async function createFolder() {
@@ -104,7 +114,7 @@ function Picker({ roots, initial, writable, files, onCancel, onChoose }: { roots
     writable,
     files,
     select: setSelected,
-    choose: onChoose,
+    choose: (item) => stays(item) || onChoose(item),
     toggle: (folder) =>
       setExpanded((current) => {
         const next = new Set(current);
@@ -116,6 +126,31 @@ function Picker({ roots, initial, writable, files, onCancel, onChoose }: { roots
   return (
     <div className="flex min-h-0 flex-col">
       <div className="flex min-h-0 flex-col gap-3 p-4 pt-2">
+        {places.length > 0 ? (
+          <div role="group" aria-label={t("Favorites and recent folders")} className="flex flex-wrap gap-1.5">
+            {places.map((place) => {
+              const current = keyOf(place) === keyOf(selected);
+              const root = offered.find((item) => item.slug === place.rootSlug);
+              if (!root) return null;
+              return (
+                <button
+                  key={keyOf(place)}
+                  type="button"
+                  aria-pressed={current}
+                  title={displayPath(root.name, place.path)}
+                  className={cn("flex h-7.5 max-w-44 items-center gap-1.5 rounded-md px-2.5 outline-none focus-ring pointer-coarse:h-10", current ? "kago-selection" : "kago-raised")}
+                  onClick={() => {
+                    setSelected(folderOf(place, baseName(place.path)));
+                    setExpanded((open) => new Set([...open, ...lineage(place).slice(0, -1).map(keyOf)]));
+                  }}
+                >
+                  {place.path === "/" ? <RootGlyph root={root} /> : <FileIcon item={FOLDER} />}
+                  <span className="truncate">{baseName(place.path) || root.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         <div role="tree" aria-label={t("Folders")} className="kago-well h-[min(22rem,50vh)] overflow-y-auto overscroll-contain rounded-md p-1">
           {offered.length === 0 ? <p className="m-0 p-3 text-muted">{t("There is no location to choose a folder in.")}</p> : null}
           {offered.map((item) => <Node key={item.id} tree={tree} entry={folderOf({ rootSlug: item.slug, path: "/" }, item.name)} depth={0} root={item} />)}
@@ -142,7 +177,7 @@ function Picker({ roots, initial, writable, files, onCancel, onChoose }: { roots
       <KagoDialogActions>
         <Button size="lg" className="mr-auto" disabled={!root || Boolean(root.readonly) || selected.kind === "file" || naming !== null} onClick={() => setNaming("")}><FolderPlus />{t("New folder")}</Button>
         <Button size="lg" onClick={onCancel}>{t("Cancel")}</Button>
-        <Button size="lg" variant="default" disabled={!root} onClick={() => onChoose(selected)}>{t("Choose")}</Button>
+        <Button size="lg" variant="default" disabled={!root || stays(selected)} onClick={() => onChoose(selected)}>{confirmLabel ?? t("Choose")}</Button>
       </KagoDialogActions>
     </div>
   );
@@ -165,7 +200,7 @@ function Node({ tree, entry, depth, root }: { tree: Tree; entry: PickedItem; dep
         tabIndex={current ? 0 : -1}
         aria-expanded={isFile ? undefined : open}
         aria-selected={current}
-        className={cn("flex h-7 cursor-default items-center gap-1.5 rounded-md pr-2 outline-none select-none hover:bg-hover focus-ring", current && "kago-selection hover:bg-transparent")}
+        className={cn("flex h-7 cursor-default items-center gap-1.5 rounded-md pr-2 outline-none select-none focus-ring", current ? "kago-selection" : "hover:bg-hover")}
         style={{ paddingLeft: 4 + depth * INDENT }}
         onClick={() => tree.select(entry)}
         onDoubleClick={() => tree.choose(entry)}

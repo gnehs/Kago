@@ -406,7 +406,7 @@ test('a new window opens one title bar down and to the right of the one in front
   setCanvas(1440, 860);
   store().openWindow({ rootSlug: 'home', logicalPath: '/', title: 'Home' });
   const first = savedWindow(lastWindowId());
-  assert.equal(first.x, (1440 - 920) / 2, 'with nothing in front it opens in the middle');
+  assert.equal(first.x, (1440 - 1040) / 2, 'with nothing in front it opens in the middle');
 
   store().openPreview('home', { name: 'a.jpg', path: '/a.jpg', kind: 'file', size: 1 });
   const preview = store().previewWindows.at(-1);

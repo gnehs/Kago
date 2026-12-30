@@ -10,16 +10,16 @@ import { cn } from "@/lib/utils";
  * of a wide window. A list or a log is read across, so it is `wide` and uses what the window gives it.
  */
 export function Page({ title, description, search, actions, toolbar, wide, scrollRef, children }: { title?: string; description?: string; search?: ReactNode; actions?: ReactNode; toolbar?: ReactNode; wide?: boolean; scrollRef?: Ref<HTMLDivElement>; children: ReactNode }) {
-  const gutter = wide ? "px-5" : "mx-auto max-w-3xl px-5";
+  const gutter = wide ? "px-6" : "mx-auto w-full max-w-3xl px-6";
   return (
     <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
       {title || description || search || actions || toolbar ? (
-        <header className="shrink-0 border-b border-line bg-elevated py-3">
+        <header className="shrink-0 pt-5 pb-4">
           <div className={cn("flex flex-col gap-2.5", gutter)}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <div className="min-w-0 flex-1 basis-56">
-                {title ? <h1 className="m-0 text-base font-semibold">{title}</h1> : null}
-                {description ? <p className={cn("m-0 text-xs text-pretty text-muted", title && "mt-0.5")}>{description}</p> : null}
+                {title ? <h1 className="m-0 text-xl leading-7 font-semibold tracking-tight">{title}</h1> : null}
+                {description ? <p className={cn("m-0 max-w-[60ch] text-pretty text-muted", title && "mt-1")}>{description}</p> : null}
               </div>
               {search ? <div className="order-last flex basis-full @2xl:order-none @2xl:basis-60 @2xl:flex-none">{search}</div> : null}
               {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
@@ -29,7 +29,7 @@ export function Page({ title, description, search, actions, toolbar, wide, scrol
         </header>
       ) : null}
       <div ref={scrollRef} className="min-h-0 flex-1 scroll-fade overflow-y-auto">
-        <div className={cn("flex min-h-full flex-col gap-4 [&>[data-empty]]:flex-1", wide ? "p-5" : "mx-auto max-w-3xl p-5")}>{children}</div>
+        <div className={cn("flex min-h-full flex-col gap-4 [&>[data-empty]]:flex-1", wide ? "px-6 pt-1 pb-6" : "mx-auto max-w-3xl px-6 pt-1 pb-8")}>{children}</div>
       </div>
     </div>
   );
@@ -40,7 +40,7 @@ function SectionHeader({ title, description, action }: { title: string; descript
   return (
     <header className="flex min-h-(--kago-control-h) items-center gap-4">
       <div className="min-w-0 flex-1">
-        <h2 className="m-0 font-semibold">{title}</h2>
+        <h2 className="m-0 text-sm font-semibold">{title}</h2>
         {description ? <p className="m-0 text-xs text-muted">{description}</p> : null}
       </div>
       {action}
@@ -52,7 +52,7 @@ function SectionHeader({ title, description, action }: { title: string; descript
 export function Card({ title, description, action, className, children }: { title?: string; description?: string; action?: ReactNode; className?: string; children: ReactNode }) {
   const card = (
     <div className={cn("kago-card rounded-lg border border-line", !title && className)}>
-      <div className="p-4">{children}</div>
+      <div className="p-5">{children}</div>
     </div>
   );
   if (!title) return <section>{card}</section>;
@@ -121,12 +121,12 @@ export function Row({ icon, title, subtitle, children }: { icon?: ReactNode; tit
   );
 }
 
-/** What a card of a thing that can be acted on is: one line of two, as tall as a user's. Whatever it lists, it lists them in `CardList`. */
-export const CARD_ROW = "kago-card flex h-[46px] shrink-0 items-center gap-2.5 rounded-md border border-line pr-1.5 pl-2.5 text-ink";
+/** What a card of a thing that can be acted on is: two lines, as tall as a user's. Whatever it lists, it lists them in `CardList`. */
+export const CARD_ROW = "kago-card flex h-[54px] shrink-0 items-center gap-3 rounded-lg border border-line pr-2.5 pl-3 text-ink";
 
 /** Things that can be acted on, a card each. A list that is only read is a `RowList` instead. */
 export function CardList({ children }: { children: ReactNode }) {
-  return <ul className="m-0 flex list-none flex-col gap-1 p-0">{children}</ul>;
+  return <ul className="m-0 flex list-none flex-col gap-1.5 p-0">{children}</ul>;
 }
 
 /** One card of a `CardList`: the thing on the left (icon, name, a line under it), and on the right only what can be done to it. */

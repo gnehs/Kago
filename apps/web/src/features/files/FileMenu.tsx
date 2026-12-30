@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, CircleUserRound, ClipboardPaste, Copy, Download, ExternalLink, FileOutput, FileVideo, FolderOpen, FolderPlus, FolderUp, Inbox, Info, ListVideo, PanelTop, Pencil, Play, RefreshCw, Scissors, SquareArrowOutUpRight, Star, StarOff, Trash2, Upload, Wallpaper } from "lucide-react";
+import { Archive, ArchiveRestore, CircleUserRound, ClipboardPaste, Copy, CopyPlus, Download, ExternalLink, FileOutput, FileVideo, FolderInput, FolderOpen, FolderPlus, FolderUp, Inbox, Info, ListVideo, PanelTop, Pencil, Play, RefreshCw, Scissors, SquareArrowOutUpRight, Star, StarOff, Trash2, Upload, Wallpaper } from "lucide-react";
 import { KagoMenuItem, KagoMenuSeparator } from "@/components/kago/menu";
 import { chooseAvatar } from "@/features/auth/AvatarDialog";
 import { autoConvertInto } from "@/features/convert/AutoConvertPage";
@@ -86,6 +86,8 @@ export function FileMenu({ win, targets, folder = win.logicalPath, readonly, all
       <KagoMenuSeparator />
       <KagoMenuItem icon={<Copy />} shortcut="⌘C" onClick={() => actions.copy(paths)}>{t("Copy")}</KagoMenuItem>
       <KagoMenuItem icon={<Scissors />} shortcut="⌘X" disabled={readonly || targets.some((item) => item.readonly)} onClick={() => actions.cut(paths)}>{t("Cut")}</KagoMenuItem>
+      <KagoMenuItem icon={<FolderInput />} disabled={!canTrash(readonly, targets)} onClick={() => void actions.sendTo("move", paths)}>{t("Move to…")}</KagoMenuItem>
+      <KagoMenuItem icon={<CopyPlus />} onClick={() => void actions.sendTo("copy", paths)}>{t("Copy to…")}</KagoMenuItem>
       {single ? <KagoMenuItem icon={<Pencil />} disabled={readonly || single.readonly} onClick={() => void actions.rename(single)}>{t("Rename")}</KagoMenuItem> : null}
       {count > 1 ? <KagoMenuItem icon={<Pencil />} disabled={readonly || targets.some((item) => item.readonly)} onClick={() => void actions.renameMany(targets)}>{t("Rename {count} item… | Rename {count} items…", { count })}</KagoMenuItem> : null}
       <KagoMenuItem icon={<FolderPlus />} disabled={readonly || targets.some((item) => item.readonly)} onClick={() => void actions.newFolderWith(paths)}>{count > 1 ? t("New folder with {count} item | New folder with {count} items", { count }) : t("New folder with selection")}</KagoMenuItem>

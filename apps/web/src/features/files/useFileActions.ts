@@ -15,6 +15,7 @@ import { startExtract } from "./ArchivePassword";
 import { commonFolder, createTask, downloadFiles, newFolderIn, outermost, pasteClipboard, renameFile, setClipboard, transferFiles, trashFiles } from "./fileActions";
 import { askConflicts, type Conflict, type ConflictChoices } from "./TransferConflicts";
 import { MAX_BATCH_RENAME, promptBatchRename } from "./BatchRenameDialog";
+import { promptDestination } from "./DestinationPrompt";
 import { promptCompress } from "./CompressDialog";
 import { promptConvert } from "@/features/convert/ConvertDialog";
 import type { MediaKind } from "@/features/convert/convertSpec";
@@ -248,6 +249,18 @@ export function useFileActions(window: FileWindow) {
         toast(t("Added to Shelf ({count})", { count: paths.length }));
       }, t("Couldn’t add to Shelf")),
     transfer: (type: "copy" | "move", sources: FileRef[], destination: FileRef = here()) => transferFiles(queryClient, type, sources, destination, window.id),
+    /** Asks for a folder and moves or copies the items there. */
+    sendTo: async (type: "copy" | "move", paths: string[]) => {
+      const count = paths.length;
+      const destination = await promptDestination({
+        window: window.id,
+        title: type === "move" ? t("Move {count} item to | Move {count} items to", { count }) : t("Copy {count} item to | Copy {count} items to", { count }),
+        confirmLabel: type === "move" ? t("Move here") : t("Copy here"),
+        from: here(commonFolder(paths)),
+        leaves: type === "move" && new Set(paths.map(parentPath)).size === 1
+      });
+      if (destination) await transferFiles(queryClient, type, refs(paths), destination, window.id);
+    },
     copy: (paths: string[]) => setClipboard("copy", refs(paths)),
     cut: (paths: string[]) => setClipboard("cut", refs(paths)),
     paste: (path = window.logicalPath) => pasteClipboard(queryClient, here(path), window.id)

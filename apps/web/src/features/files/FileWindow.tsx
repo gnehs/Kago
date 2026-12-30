@@ -9,6 +9,7 @@ import { KagoContextMenu } from "@/components/kago/menu";
 import { KagoWindow } from "@/components/kago/window";
 import { FileIcon } from "@/components/kago/file-icon";
 import { t } from "@/lib/i18n";
+import { useCompact } from "@/lib/useCompact";
 import { cn } from "@/lib/utils";
 import { useRecentStore } from "@/stores/recent";
 import { folderTitle, useWorkspaceStore } from "@/stores/workspace";
@@ -67,6 +68,8 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
   const [drawer, setDrawer] = useState(false);
   const layout = useFileLayout(scroller, win.viewMode, win.iconSize);
   const listedNames = useMemo(() => fileList.data?.items.map((item) => item.name) ?? [], [fileList.data]);
+  // A phone has no width to spare for the window controls beside the tools, so there the two bars stay two.
+  const compact = useCompact();
   const uploads = useUploadsHere(win.rootSlug, win.logicalPath, listedNames);
   // Search results and the columns are not the folder as it is, so what is on its way into it is not drawn among them.
   const pending = searching || columns ? [] : uploads.pending;
@@ -94,17 +97,36 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
   const picker = useUploadPicker(actions, win.logicalPath);
   const menu = (targets: typeof items, folder?: string) => <FileMenu win={win} targets={targets} folder={folder} readonly={readonly} allItems={allItems} actions={actions} openItem={openItem} picker={picker} />;
 
+  const newTab = <KagoIconButton label={t("New tab (⌥T)")} onClick={() => store().openTab(win.id, win)}><Plus /></KagoIconButton>;
+  const toolbar = (
+    <FileToolbar
+      window={win}
+      folderView={folderView}
+      rootName={rootName}
+      location={readonly ? <KagoBadge>{t("Read-only")}</KagoBadge> : null}
+      readonly={readonly || Boolean(error)}
+      canGoBack={history.canGoBack}
+      canGoForward={history.canGoForward}
+      search={search.search}
+      onSearch={search.setSearch}
+      onGo={history.go}
+      onNavigate={(path) => history.navigate(path)}
+      unified={!compact}
+      onNewFolder={() => void actions.newFolder()}
+      onUpload={() => picker.pickFiles(win.logicalPath)}
+      onUploadFolder={() => picker.pickFolder(win.logicalPath)}
+      onOpenDrawer={() => setDrawer(true)}
+      menu={error ? null : menu(selectedItems)}
+    />
+  );
+
   return (
     <KagoWindow
       window={win}
       icon={win.logicalPath === "/" ? <KagoLocationIcon slug={win.rootSlug} remote={roots.find((root) => root.slug === win.rootSlug)?.provider !== "local"} /> : <FileIcon item={FOLDER} />}
       titleBar={win.tabs.length > 1 ? <TabStrip window={win} roots={roots} /> : undefined}
-      titleExtra={
-        <>
-          {readonly ? <KagoBadge>{t("Read-only")}</KagoBadge> : null}
-          <KagoIconButton label={t("New tab (⌥T)")} className="kago-hit-slop size-6" onClick={() => store().openTab(win.id, win)}><Plus /></KagoIconButton>
-        </>
-      }
+      titleExtra={newTab}
+      toolbar={compact ? undefined : toolbar}
       onDragOver={(event) => {
         event.preventDefault();
         drop.setDropActive(event.dataTransfer.types.includes("Files") ? "files" : "items");
@@ -112,22 +134,13 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
       onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && drop.setDropActive(false)}
       onDrop={(event) => drop.dropInto(event, win.logicalPath)}
     >
-      <FileToolbar
-        window={win}
-        folderView={folderView}
-        rootName={rootName}
-        readonly={readonly || Boolean(error)}
-        canGoBack={history.canGoBack}
-        canGoForward={history.canGoForward}
-        search={search.search}
-        onSearch={search.setSearch}
-        onGo={history.go}
-        onNavigate={(path) => history.navigate(path)}
-        onNewFolder={() => void actions.newFolder()}
-        onUpload={() => picker.pickFiles(win.logicalPath)}
-        onOpenDrawer={() => setDrawer(true)}
-        menu={error ? null : menu(selectedItems)}
-      />
+      {compact ? toolbar : null}
+      {!compact && win.tabs.length > 1 ? (
+        <div className="kago-toolbar flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
+          <TabStrip window={win} roots={roots} />
+          {newTab}
+        </div>
+      ) : null}
 
       <div className="@container/body relative flex min-h-0 flex-1">
         {win.sidebarOpen === false ? null : <Sidebar window={win} roots={roots} onNavigate={history.goTo} onDragTarget={() => drop.setDropActive(false)} onDropInto={(event, folder) => drop.dropInto(event, folder.path, folder.rootSlug)} />}

@@ -17,11 +17,12 @@ export function KagoWindow({
   icon,
   titleExtra,
   titleBar,
+  toolbar,
   keepMounted,
   className,
   children,
   ...props
-}: Omit<React.ComponentProps<"section">, "title"> & { window: WindowFrame; icon?: ReactNode; titleExtra?: ReactNode; /** Takes the place of the icon and title in the middle of the title bar, for a window that has more to show there than its name. */ titleBar?: ReactNode; /** Hide rather than unmount while minimized, for content that holds unsaved work. */ keepMounted?: boolean }) {
+}: Omit<React.ComponentProps<"section">, "title"> & { window: WindowFrame; icon?: ReactNode; titleExtra?: ReactNode; /** Takes the place of the icon and title in the middle of the title bar, for a window that has more to show there than its name. */ titleBar?: ReactNode; /** The window's bar of tools, when it is to be the title bar as well: one taller bar with the window controls at its end, in place of two. */ toolbar?: ReactNode; /** Hide rather than unmount while minimized, for content that holds unsaved work. */ keepMounted?: boolean }) {
   const store = useWorkspaceStore.getState;
   const update = (patch: WindowPatch) => store().updateWindow(window.id, patch);
   const focused = useFocused(window.id);
@@ -64,6 +65,7 @@ export function KagoWindow({
       className={cn(
         // Clipped, not hidden, for the reason the desktop is: nothing that takes the focus may scroll a window's frame.
         "kago-window absolute flex flex-col overflow-clip bg-surface",
+        toolbar && "[--kago-titlebar-h:48px] pointer-coarse:[--kago-titlebar-h:56px]",
         filled ? "inset-0" : "rounded-window",
         focused ? "shadow-window-active" : "shadow-window",
         className
@@ -73,7 +75,7 @@ export function KagoWindow({
       {...props}
     >
       <header
-        className="kago-chrome flex h-(--kago-titlebar-h) shrink-0 touch-none items-center gap-2 border-b border-line-strong px-2 select-none"
+        className="kago-chrome flex h-(--kago-titlebar-h) shrink-0 touch-none items-center gap-2 border-b border-line px-2 select-none"
         onDoubleClick={(event) => !compact && !isInteractiveTarget(event.target) && update({ maximized: !window.maximized })}
         {...moveHandlers}
       >
@@ -82,14 +84,14 @@ export function KagoWindow({
           <WindowControl label={t("Minimize")} icon={Minus} onClick={() => minimizeWindows([window.id])} />
           {compact ? null : <WindowControl label={window.maximized ? t("Restore size") : t("Maximize")} icon={window.maximized ? Minimize2 : Maximize2} onClick={() => update({ maximized: !window.maximized })} />}
         </div>
-        {titleBar ?? (
+        {toolbar ?? titleBar ?? (
           <div className={cn("flex min-w-0 flex-1 items-center justify-center gap-1.5 font-medium", !focused && "text-muted")}>
             {icon}
             <span className="truncate">{window.title}</span>
           </div>
         )}
         {/* Balances the window controls so the title stays centred. */}
-        <div className="kago-window-extra items-center gap-1.5">{titleExtra}</div>
+        {toolbar ? null : <div className="kago-window-extra items-center gap-1.5">{titleExtra}</div>}
       </header>
       {/* While a dialog of its own is open, the window answers only to it; its title bar still moves, minimizes and closes it. */}
       <div className="contents" inert={held}>
@@ -116,7 +118,7 @@ function WindowControl({ label, closes, icon: Icon, onClick }: { label: string; 
   return (
     <KagoTooltip label={label}>
       <button type="button" aria-label={label} data-closes={closes ? "" : undefined} className="kago-window-control outline-none focus-ring" onClick={onClick}>
-        <Icon aria-hidden className="size-3 pointer-coarse:size-3.5" strokeWidth={2.2} />
+        <Icon aria-hidden className="size-3.5 pointer-coarse:size-4" strokeWidth={2} />
       </button>
     </KagoTooltip>
   );

@@ -234,17 +234,12 @@ export type FolderSearch = Omit<FileList, "partial"> & { query: string; partial:
 
 type FolderSearchLine = Omit<FileList, "items" | "partial"> | { items: FileItem[] } | { done: true; truncated: boolean } | { error: string; code?: string };
 
-/**
- * What a folder and the folders inside it hold whose name has every word of `query` in it, shown as it is found.
- * Kept under the folder's own listing, so whatever refreshes the folder searches it again.
- */
-export function useFolderSearch(rootSlug: string, path: string, query: string) {
-  const select = useWithoutLeaving();
-  const client = useQueryClient();
+/** What a folder and the folders inside it hold whose name has every word of `query` in it, shown as it is found. */
+function folderSearchQuery(client: QueryClient, rootSlug: string, path: string, query: string) {
   const queryKey = keys.fs.search(rootSlug, path, query);
-  return useQuery({
+  return {
     queryKey,
-    queryFn: async ({ signal }): Promise<FolderSearch> => {
+    queryFn: async ({ signal }: { signal: AbortSignal }): Promise<FolderSearch> => {
       const items: FileItem[] = [];
       let folder: Omit<FileList, "items" | "partial"> | undefined;
       let shown = 0;
@@ -263,13 +258,33 @@ export function useFolderSearch(rootSlug: string, path: string, query: string) {
       // An answer cut short has no last line.
       throw new ApiError(serverMessage(undefined), "REQUEST_FAILED", 500);
     },
-    select: (search: FolderSearch) => ({ ...search, ...select({ ...search }) }),
     enabled: query.length > 0,
-    // Typing on keeps the matches of what was typed before until there are new ones.
-    placeholderData: keepPreviousData,
     staleTime: untilWhole,
     retry: false
+  };
+}
+
+/** Searches one folder. Kept under the folder's own listing, so whatever refreshes the folder searches it again. */
+export function useFolderSearch(rootSlug: string, path: string, query: string) {
+  const select = useWithoutLeaving();
+  return useQuery({
+    ...folderSearchQuery(useQueryClient(), rootSlug, path, query),
+    select: (search: FolderSearch) => ({ ...search, ...select({ ...search }) }),
+    // Typing on keeps the matches of what was typed before until there are new ones.
+    placeholderData: keepPreviousData
   });
+}
+
+const everywhere = (results: UseQueryResult<FolderSearch>[]) => ({
+  items: results.flatMap(({ data }) => data?.items.map((item) => ({ rootSlug: data.rootSlug, item })) ?? []),
+  pending: results.some((result) => result.isLoading || Boolean(result.data?.partial)),
+  failed: results.some((result) => result.isError)
+});
+
+/** Searches several locations from their tops at once. */
+export function useEverywhereSearch(rootSlugs: string[], query: string) {
+  const client = useQueryClient();
+  return useQueries({ queries: rootSlugs.map((slug) => folderSearchQuery(client, slug, "/", query)), combine: everywhere });
 }
 
 /** What is known of a folder's contents: `loading` while there is none or only the first of it, `failed` when it could not be read whole. */

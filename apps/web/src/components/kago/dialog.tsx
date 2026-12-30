@@ -14,7 +14,7 @@ import { t } from "@/lib/i18n";
  * and moves and minimizes with it, while the other windows go on working. One opened from no window covers the page.
  * Inside a window that is known from where it is drawn; a dialog drawn from a host outside the windows is told by `scope`.
  */
-export function KagoDialog({ open, onClose, title, question, scope, onGone, className, style, children }: { open: boolean; onClose: () => void; title: ReactNode; /** It asks one thing and waits for the answer: the title is centred over a rule, as on a form. */ question?: boolean; /** The window it belongs to, when it is not drawn inside it; null for the page. */ scope?: string | null; /** Called once it has closed and faded out. */ onGone?: () => void; className?: string; style?: CSSProperties; children: ReactNode }) {
+export function KagoDialog({ open, onClose, title, question, scope, onGone, className, style, children }: { open: boolean; onClose: () => void; title: ReactNode; /** It asks one thing and waits for the answer: the title is centred. */ question?: boolean; /** The window it belongs to, when it is not drawn inside it; null for the page. */ scope?: string | null; /** Called once it has closed and faded out. */ onGone?: () => void; className?: string; style?: CSSProperties; children: ReactNode }) {
   const inherited = useContext(WindowScope);
   const windowId = scope === undefined ? inherited : scope;
   const frame = useWorkspaceStore((state) => (windowId === null ? null : [...state.windows, ...state.appWindows, ...state.previewWindows].find((window) => window.id === windowId)));
@@ -33,12 +33,11 @@ export function KagoDialog({ open, onClose, title, question, scope, onGone, clas
   const body = (
     <>
       {question ? (
-        <header className="shrink-0 px-5 pt-4">
-          <Dialog.Title className="m-0 text-center text-sm font-semibold text-balance">{title}</Dialog.Title>
-          <div className="mt-3 h-px bg-line-strong" />
+        <header className="shrink-0 px-6 pt-6">
+          <Dialog.Title className="m-0 text-center text-base font-semibold tracking-tight text-balance">{title}</Dialog.Title>
         </header>
       ) : (
-        <Dialog.Title className="m-0 px-4 pt-4 text-sm font-semibold">{title}</Dialog.Title>
+        <Dialog.Title className="m-0 px-5 pt-5 text-base font-semibold tracking-tight">{title}</Dialog.Title>
       )}
       {children}
     </>
@@ -79,14 +78,14 @@ export function KagoDialog({ open, onClose, title, question, scope, onGone, clas
 }
 
 /**
- * The foot of a dialog, on a strip of its own below the content: the way out first, what the dialog is for last, all as
- * large buttons. Put it outside the padded part of the dialog so the strip runs edge to edge. Two answers that are
+ * The foot of a dialog, below the content: the way out first, what the dialog is for last, all as
+ * large buttons. Two answers that are
  * each as likely as the other sit side by side and as wide as each other (`equal`), three stand under each other
  * (`stacked`); otherwise they are at the far end, with `note` at the near end for what is not yet fine, or what will happen.
  */
 export function KagoDialogActions({ children, note, noteTone, layout = "end" }: { children: ReactNode; note?: ReactNode; noteTone?: "danger"; layout?: "end" | "equal" | "stacked" }) {
   return (
-    <footer className={cn("shrink-0 gap-2 rounded-b-lg border-t border-line bg-elevated p-3", layout === "end" ? "flex items-center justify-end" : layout === "equal" ? "grid grid-cols-2" : "grid grid-cols-1")}>
+    <footer className={cn("shrink-0 gap-2 rounded-b-lg p-4 pt-2", layout === "end" ? "flex items-center justify-end" : layout === "equal" ? "grid grid-cols-2" : "grid grid-cols-1")}>
       {note ? <span role="status" className={cn("min-w-0 flex-1 truncate pl-1 text-xs", noteTone === "danger" ? "text-danger" : "text-muted")}>{note}</span> : null}
       {children}
     </footer>

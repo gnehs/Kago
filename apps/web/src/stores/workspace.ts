@@ -39,7 +39,7 @@ export type ExternalWindow = WindowFrame & { app: "external"; external: External
 export type PreviewWindow = WindowFrame & { preview: { rootSlug: string; item: FileItem } };
 
 const appMeta: Record<AppKind, { title: string; width: number; height: number }> = {
-  settings: { title: t("Settings"), width: 880, height: 620 },
+  settings: { title: t("Settings"), width: 960, height: 680 },
   tasks: { title: t("Tasks"), width: 560, height: 520 },
   shares: { title: t("Shares"), width: 760, height: 580 },
   trash: { title: t("Trash"), width: 620, height: 480 }
@@ -107,7 +107,7 @@ const ts = () => Date.now();
  * Window geometry is relative to the workspace canvas, not the viewport.
  * The canvas reports its size here so the store can clamp without reading the DOM.
  */
-let canvas = { width: Math.max(480, globalThis.innerWidth ?? 1280), height: Math.max(360, (globalThis.innerHeight ?? 800) - 40) };
+let canvas = { width: Math.max(480, globalThis.innerWidth ?? 1280), height: Math.max(360, (globalThis.innerHeight ?? 800) - 44) };
 
 export const getCanvasSize = () => canvas;
 
@@ -146,7 +146,7 @@ export function fitAspectSize(aspect: number, width: number, maxWidth = canvas.w
  * window that is only a little smaller than it. When that does not fit it steps to another side of it, and with
  * nothing in front to step from, or no side that fits, it opens in the middle.
  */
-function initialGeometry(stack: Stack, width = 920, height = 620) {
+function initialGeometry(stack: Stack, width = 1040, height = 680) {
   const open = frames(stack).length;
   // A phone shows every window full screen whatever its size, so one opened there is given the size it would have
   // on a desk, for the day it is seen on one, rather than being squeezed to fit a screen that does not use it.

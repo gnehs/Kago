@@ -13,7 +13,7 @@ import { t } from "@/lib/i18n";
 const FOLDER = { kind: "folder", type: "", name: "" } as const;
 const MAX_VISIBLE_SEGMENTS = 3;
 
-/** Path bar: clickable crumbs by default, an editable address after clicking the blank area or ⌘L. */
+/** Path bar: clickable crumbs by default, an editable address after pressing the folder it ends in, or ⌘L. */
 export function Breadcrumb({ window, rootName, onNavigate }: { window: FileWindow; rootName: string; onNavigate: (path: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
 
@@ -63,9 +63,7 @@ export function Breadcrumb({ window, rootName, onNavigate }: { window: FileWindo
   return (
     <nav
       aria-label={t("Path")}
-      className="flex h-(--kago-control-h) min-w-0 flex-1 items-center overflow-hidden rounded-md px-1 hover:bg-hover"
-      title={t("Click the empty space to type a path")}
-      onClick={(event) => event.target === event.currentTarget && setDraft(window.logicalPath)}
+      className="flex h-(--kago-control-h) min-w-0 items-center overflow-hidden"
     >
       {/* The narrowest of windows has room to name only the folder it is in: every folder above it waits behind the dots. */}
       {crumbs.length > 1 ? (
@@ -108,9 +106,10 @@ export function Breadcrumb({ window, rootName, onNavigate }: { window: FileWindo
               </>
             ) : null}
             <button
-              className={cn("max-w-40 shrink truncate rounded-sm px-1.5 py-0.5 outline-none hover:bg-hover focus-ring", isLast ? "min-w-0 [flex-shrink:0.001] font-medium text-ink" : "hidden text-muted @sm:block")}
+              className={cn("max-w-40 shrink truncate rounded-sm px-1.5 py-1 outline-none hover:bg-hover focus-ring focus-visible:ring-inset", isLast ? "max-w-64 min-w-0 [flex-shrink:0.001] text-sm font-semibold text-ink" : "hidden text-muted @sm:block")}
               aria-current={isLast ? "location" : undefined}
-              onClick={() => !isLast && onNavigate(crumb.path)}
+              title={isLast ? t("Click to type a path (⌘L)") : undefined}
+              onClick={() => (isLast ? setDraft(window.logicalPath) : onNavigate(crumb.path))}
             >
               {crumb.label}
             </button>

@@ -63,20 +63,20 @@ export function SettingsLayout({ section, isAdmin, onSection, children }: { sect
       <div className="flex min-h-0 flex-1 flex-col @xl:flex-row">
         {visible.some((group) => group.sections.length > 1) || visible.length > 1 ? (
           // The scrollbar is hidden, so the fade at an edge is what says the list goes on. It dissolves the list and not the strip it lies on.
-          <nav aria-label={t("Settings sections")} className="flex shrink-0 border-b border-line bg-elevated @xl:w-44 @xl:border-r @xl:border-b-0">
+          <nav aria-label={t("Settings sections")} className="flex shrink-0 kago-side border-b border-line @xl:w-50 @xl:border-r @xl:border-b-0">
             <div className="flex min-w-0 flex-1 scroll-fade-x scroll-fade-6 gap-1 overflow-x-auto p-1.5 [scrollbar-width:none] @xl:scroll-fade @xl:scroll-fade-8 @xl:flex-col @xl:gap-3 @xl:overflow-x-visible @xl:overflow-y-auto @xl:p-2">
               {visible.map((group, index) => (
                 <div key={group.label} role="group" aria-label={group.label} className="flex shrink-0 items-center gap-1 @xl:flex-col @xl:items-stretch @xl:gap-px">
                   {index > 0 ? <KagoDivider className="@xl:hidden" /> : null}
-                  <span className="hidden px-2 pt-1 pb-1 text-xs font-medium text-faint @xl:block">{group.label}</span>
+                  <span className="hidden px-2.5 pt-2 pb-1.5 text-xs font-medium text-muted @xl:block">{group.label}</span>
                   {group.sections.map((item) => (
                     <button
                       key={item.section}
                       ref={section === item.section ? reveal : undefined}
                       aria-current={section === item.section ? "page" : undefined}
                       className={cn(
-                        "flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-left whitespace-nowrap outline-none hover:bg-hover focus-ring [&>.lucide]:text-muted",
-                        section === item.section && "kago-selection kago-selection-raised font-medium hover:bg-transparent [&>.lucide]:text-inherit"
+                        "flex h-8 shrink-0 items-center gap-2.5 rounded-md px-2.5 text-left whitespace-nowrap outline-none focus-ring [&>.lucide]:text-muted pointer-coarse:h-10",
+                        section === item.section ? "kago-selection font-medium [&>.lucide]:text-accent" : "hover:bg-hover"
                       )}
                       onClick={() => onSection(item.section)}
                     >

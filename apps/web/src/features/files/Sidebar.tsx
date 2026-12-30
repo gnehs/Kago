@@ -117,7 +117,7 @@ export function Sidebar({
   onDragTarget: () => void;
   onDropInto: (event: React.DragEvent, folder: FileRef) => void;
 }) {
-  const width = useWorkspaceStore((state) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, state.sidebar.width ?? 192)));
+  const width = useWorkspaceStore((state) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, state.sidebar.width ?? 212)));
   const resizeHandlers = usePointerDrag(
     () => width,
     (origin, dx) => useWorkspaceStore.getState().updateSidebar({ width: Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, origin + dx))) })
@@ -202,17 +202,17 @@ export function Sidebar({
       ref={navRef}
       aria-label={t("Folders")}
       className={cn(
-        "shrink-0 border-r border-line bg-elevated select-none",
+        "shrink-0 kago-side border-r border-line select-none",
         drawer ? "kago-drawer absolute inset-y-0 left-0 z-30 flex w-[min(18rem,85%)] shadow-window @lg/body:hidden" : "relative hidden max-w-[50%] @lg/body:flex"
       )}
       style={drawer ? undefined : { width }}
       onKeyDown={drawer ? (event) => event.key === "Escape" && (event.stopPropagation(), drawer.close()) : undefined}
     >
       {drawer ? null : <div className="absolute inset-y-0 -right-1 z-10 w-2 cursor-ew-resize touch-none" {...resizeHandlers} />}
-      <div className="flex min-w-0 flex-1 scroll-fade scroll-py-9 flex-col overflow-y-auto p-1.5">
+      <div className="flex min-w-0 flex-1 scroll-fade scroll-py-9 flex-col overflow-y-auto p-2">
         {favorites.length > 0 ? (
-          <div className="mb-2 flex flex-col">
-            <span className="px-2 pt-0.5 pb-1 text-xs font-medium text-muted">{t("Favorites")}</span>
+          <div className="mb-3 flex flex-col">
+            <span className="px-2 pt-1.5 pb-1.5 text-xs font-medium text-muted">{t("Favorites")}</span>
             <div role="list" aria-label={t("Favorites")} className="flex flex-col gap-px">
               {favorites.map((favorite) => (
                 <Favorite key={folderKey(favorite.rootSlug, favorite.path)} tree={tree} rootSlug={favorite.rootSlug} path={favorite.path} label={favorite.path === "/" ? (roots.find((root) => root.slug === favorite.rootSlug)?.name ?? favorite.rootSlug) : baseName(favorite.path)} />
@@ -222,8 +222,8 @@ export function Sidebar({
         ) : null}
         {sections.map((section, index) =>
           section.roots.length === 0 ? null : (
-            <div key={section.label} className={cn("flex flex-col", index > 0 && "mt-2")}>
-              <span className="px-2 pt-0.5 pb-1 text-xs font-medium text-muted">{section.label}</span>
+            <div key={section.label} className={cn("flex flex-col", index > 0 && "mt-3")}>
+              <span className="px-2 pt-1.5 pb-1.5 text-xs font-medium text-muted">{section.label}</span>
               <div role="tree" aria-label={section.label} className="flex flex-col gap-px">
                 {section.roots.map((root) => (
                   <Node key={root.slug} tree={tree} rootSlug={root.slug} path="/" label={root.name} depth={0} />
@@ -265,7 +265,7 @@ function Favorite({ tree, rootSlug, path, label }: { tree: Tree; rootSlug: strin
         aria-current={current ? "location" : undefined}
         onFocus={(event) => event.target === event.currentTarget && tree.setTabStop(key)}
         onKeyDown={(event) => navigate(event, () => tree.onNavigate(here))}
-        className={cn("flex h-7 pointer-coarse:h-10 items-center gap-1.5 outline-none focus-ring rounded-md pr-2 pl-2 hover:bg-hover", current && "bg-accent-soft font-medium hover:bg-accent-soft", tree.dropTarget === key && "ring-2 ring-accent ring-inset")}
+        className={cn("flex h-7.5 pointer-coarse:h-10 items-center gap-2 outline-none focus-ring rounded-md pr-2 pl-2 hover:bg-hover", current && "bg-accent-soft font-medium hover:bg-accent-soft", tree.dropTarget === key && "ring-2 ring-accent ring-inset")}
         onClick={(event) => (event.metaKey || event.ctrlKey ? openTab() : tree.onNavigate(here))}
         onAuxClick={(event) => event.button === 1 && openTab()}
         onDragOver={(event) => {
@@ -344,7 +344,7 @@ function Node({ tree, rootSlug, path, label, depth, locked }: { tree: Tree; root
           aria-current={current ? "location" : undefined}
           onFocus={(event) => event.target === event.currentTarget && tree.setTabStop(key)}
           onKeyDown={(event) => navigate(event, () => (event.metaKey || event.ctrlKey ? openTab() : tree.onNavigate(here)), { open, setOpen: (next) => (next ? tree.expand(key) : open && tree.toggle(key)) })}
-          className={cn("flex h-7 pointer-coarse:h-10 items-center gap-1.5 outline-none focus-ring rounded-md pr-2 hover:bg-hover", current && "bg-accent-soft font-medium hover:bg-accent-soft", tree.dropTarget === key && "ring-2 ring-accent ring-inset")}
+          className={cn("flex h-7.5 pointer-coarse:h-10 items-center gap-2 outline-none focus-ring rounded-md pr-2 hover:bg-hover", current && "bg-accent-soft font-medium hover:bg-accent-soft", tree.dropTarget === key && "ring-2 ring-accent ring-inset")}
           style={{ paddingLeft: 4 + depth * INDENT }}
           onClick={(event) => (event.metaKey || event.ctrlKey ? openTab() : tree.onNavigate(here))}
           onAuxClick={(event) => event.button === 1 && openTab()}

@@ -18,7 +18,7 @@ export function KagoContextMenu({ menu, children, className, ...props }: Omit<Co
       </ContextMenu.Trigger>
       <ContextMenu.Portal>
         <ContextMenu.Positioner collisionPadding={8} className="z-[800] outline-none">
-          <ContextMenu.Popup className="kago-glass kago-pop max-h-(--available-height) min-w-44 cursor-default overflow-y-auto overscroll-contain rounded-lg p-1 outline-none select-none">{menu}</ContextMenu.Popup>
+          <ContextMenu.Popup className="kago-glass kago-pop max-h-(--available-height) min-w-52 cursor-default overflow-y-auto overscroll-contain rounded-lg p-1 outline-none select-none">{menu}</ContextMenu.Popup>
         </ContextMenu.Positioner>
       </ContextMenu.Portal>
     </ContextMenu.Root>
@@ -38,6 +38,7 @@ export function KagoDropdownMenu({
   align = "end",
   raised,
   wide,
+  disabled,
   container,
   onOpenChange,
   children
@@ -52,6 +53,7 @@ export function KagoDropdownMenu({
   raised?: boolean;
   /** A button with words on it (a filter that says what it is set to), as wide as they are, not a square for an icon. */
   wide?: boolean;
+  disabled?: boolean;
   /** Which edge of the button the popup lines up with. */
   align?: "start" | "end";
   /** Where the popup is mounted. An element shown fullscreen has to hold its own menu. */
@@ -64,10 +66,11 @@ export function KagoDropdownMenu({
   const trigger = (
     <Menu.Trigger
       aria-label={label}
+      disabled={disabled}
       // Shown fullscreen, the element holds its own menu but not the tooltips, which are drawn on the page behind it.
       title={container ? label : undefined}
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-md outline-none focus-ring",
+        "flex shrink-0 items-center justify-center rounded-md outline-none focus-ring disabled:pointer-events-none disabled:text-faint",
         wide ? "h-(--kago-control-h) gap-1.5 px-2.5 whitespace-nowrap" : "size-(--kago-control-h)",
         raised ? "kago-raised text-ink" : "kago-flat text-muted hover:text-ink data-[popup-open]:text-ink",
         className
@@ -86,7 +89,7 @@ export function KagoDropdownMenu({
       {container || wide ? trigger : <KagoTooltip label={label} disabled={open}>{trigger}</KagoTooltip>}
       <Menu.Portal container={container ?? undefined}>
         <Menu.Positioner side={side} sideOffset={sideOffset} align={align} collisionPadding={8} className="z-[800] outline-none">
-          <Menu.Popup className="kago-glass kago-pop max-h-(--available-height) min-w-44 cursor-default overflow-y-auto overscroll-contain rounded-lg p-1 outline-none select-none">{menu}</Menu.Popup>
+          <Menu.Popup className="kago-glass kago-pop max-h-(--available-height) min-w-52 cursor-default overflow-y-auto overscroll-contain rounded-lg p-1 outline-none select-none">{menu}</Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
     </Menu.Root>
@@ -97,8 +100,8 @@ export function KagoMenuItem({ icon, shortcut, destructive, className, children,
   return (
     <ContextMenu.Item
       className={cn(
-        "kago-menu-item flex h-7 pointer-coarse:h-10 items-center gap-2 rounded-[calc(var(--kago-radius-md)+1px)] [corner-shape:squircle] px-2 outline-none data-[disabled]:text-[color-mix(in_srgb,var(--kago-text)_40%,var(--kago-surface))]",
-        destructive && "text-danger data-[highlighted]:text-white",
+        "kago-menu-item flex h-8 pointer-coarse:h-11 items-center gap-2.5 rounded-md px-2.5 outline-none data-[disabled]:text-[color-mix(in_srgb,var(--kago-text)_40%,var(--kago-surface))]",
+        destructive && "text-danger",
         className
       )}
       {...props}
@@ -107,9 +110,9 @@ export function KagoMenuItem({ icon, shortcut, destructive, className, children,
       {children}
       {shortcut ? (
         <span className="ml-auto flex gap-0.5 pl-6 pointer-coarse:hidden">
-          {/* One plate to a key, as in the hints of the quick open panel. On the chosen row, which is blue, the plate is only a rim and the key is white; on a row that cannot be used it is the row's own colour. */}
+          {/* One plate to a key, as in the hints of the quick open panel; on a row that cannot be used it is the row's own colour. */}
           {Array.from(shortcut).map((key, index) => (
-            <KagoKbd key={index} className="in-data-[highlighted]:bg-none in-data-[highlighted]:text-white in-data-[highlighted]:shadow-[0_0_0_0.5px_color-mix(in_srgb,white_55%,var(--kago-selection))] in-data-[disabled]:text-[inherit]">{key}</KagoKbd>
+            <KagoKbd key={index} className="in-data-[disabled]:text-[inherit]">{key}</KagoKbd>
           ))}
         </span>
       ) : null}
@@ -134,7 +137,7 @@ export function KagoMenuCheckItem({ checked, hint, children, ...props }: Omit<Co
  */
 export function KagoMenuButton({ icon, className, children, ...props }: ComponentProps<"button"> & { icon?: ReactNode }) {
   return (
-    <button type="button" role="menuitem" className={cn("kago-menu-item flex h-7 pointer-coarse:h-10 items-center gap-2 rounded-[calc(var(--kago-radius-md)+1px)] [corner-shape:squircle] px-2 text-left outline-none", className)} onPointerMove={(event) => event.currentTarget.focus()} {...props}>
+    <button type="button" role="menuitem" className={cn("kago-menu-item flex h-8 pointer-coarse:h-10 items-center gap-2.5 rounded-md px-2.5 text-left outline-none", className)} onPointerMove={(event) => event.currentTarget.focus()} {...props}>
       {icon}
       {children}
     </button>
@@ -142,12 +145,12 @@ export function KagoMenuButton({ icon, className, children, ...props }: Componen
 }
 
 export function KagoMenuSeparator() {
-  return <ContextMenu.Separator className="mx-1 my-1 h-px bg-line" />;
+  return <ContextMenu.Separator className="mx-2 my-1 h-px bg-line" />;
 }
 
 /** Names the rows under it, in a menu that holds more than one kind of thing. */
 export function KagoMenuHeading({ children }: { children: ReactNode }) {
-  return <div className="px-2 pt-1 pb-0.5 text-xs text-muted">{children}</div>;
+  return <div className="px-2.5 pt-1.5 pb-1 text-xs text-muted">{children}</div>;
 }
 
 /** A remark among the rows: what the menu acts on, or why a row is not there. */

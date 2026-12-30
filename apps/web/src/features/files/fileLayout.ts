@@ -32,7 +32,7 @@ export const GRID_SIZES = {
 export type IconSize = keyof typeof GRID_SIZES;
 const GRID_GAP = 4;
 const GRID_PADDING = 8;
-const ROW_INSET = 4;
+const ROW_INSET = 8;
 /** Rows kept rendered above and below the viewport so fast scrolling does not show gaps. */
 const OVERSCAN_ROWS = 6;
 

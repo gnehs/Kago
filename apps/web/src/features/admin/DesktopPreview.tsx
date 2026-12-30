@@ -6,30 +6,28 @@ import type { WindowControlsPref } from "@/lib/prefs";
  */
 const palettes = {
   light: {
-    canvas: "linear-gradient(#eef0f3, #dde1e6)",
-    topbar: "#d4d8de",
+    canvas: "#e7eaf1",
+    topbar: "#dadfea",
     window: "#ffffff",
-    edge: "#c5cad2",
-    chrome: "linear-gradient(#f7f8fa, #e7e9ed)",
-    sidebar: "#f2f3f6",
-    line: "#dde0e5",
-    text: "#c3c8d0",
-    control: "#ffffff",
-    controlEdge: "#c5cad2",
-    tile: "#eef0f3"
+    edge: "#cfd5e2",
+    chrome: "#ffffff",
+    sidebar: "#f7f8fb",
+    line: "#e5e8ef",
+    text: "#c6ccd9",
+    control: "#b9c0d0",
+    tile: "#e7eaf1"
   },
   dark: {
-    canvas: "linear-gradient(#1d2025, #0e1012)",
-    topbar: "#1b1d21",
-    window: "#1e2125",
-    edge: "#4c5058",
-    chrome: "linear-gradient(#3a3e44, #2e3136)",
-    sidebar: "#25282d",
-    line: "#32363c",
-    text: "#4a4f57",
-    control: "#4a4e55",
-    controlEdge: "#5a5f67",
-    tile: "#2a2d32"
+    canvas: "#0f1118",
+    topbar: "#191c26",
+    window: "#191c26",
+    edge: "#3a4154",
+    chrome: "#191c26",
+    sidebar: "#1e222d",
+    line: "#2a2f3d",
+    text: "#454d62",
+    control: "#5b647c",
+    tile: "#272c3a"
   }
 } as const;
 
@@ -67,8 +65,8 @@ function Desktop({ palette: p, side, accentControls }: { palette: Palette; side:
           {[0, 1, 2].map((index) => (
             <span
               key={index}
-              className="block aspect-square h-[46%] rounded-[2px]"
-              style={accentControls ? { background: "var(--kago-accent)" } : { background: p.control, boxShadow: `0 0 0 0.5px ${p.controlEdge}` }}
+              className="block aspect-square h-[46%] rounded-full"
+              style={accentControls ? { background: "var(--kago-accent)" } : { background: p.control }}
             />
           ))}
           <span className="flex flex-1 justify-center">{bar("26%")}</span>

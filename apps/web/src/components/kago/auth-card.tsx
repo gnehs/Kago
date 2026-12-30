@@ -22,12 +22,12 @@ export function AuthCard({ title, subtitle, icon, refused, children }: { title: 
   return (
     <main className="kago-canvas flex h-full flex-col items-center overflow-auto px-4 py-8">
       {/* Centred while there is room, and scrolled from its top when there is not. */}
-      <div ref={column} className="my-auto flex w-full max-w-[340px] flex-col items-center">
-        <span className="mb-4 flex size-16 items-center justify-center">{icon ?? <img src="/icon.svg" alt="" draggable={false} className="kago-app-icon select-none" />}</span>
-        <h1 className="m-0 line-clamp-2 max-w-full text-center text-xl leading-tight font-semibold tracking-tight wrap-anywhere">{title}</h1>
-        <p className="m-0 mt-1.5 max-w-full text-center text-muted">{subtitle}</p>
+      <div ref={column} className="my-auto flex w-full max-w-[360px] flex-col">
+        <span className="mb-6 flex size-14 items-center justify-center">{icon ?? <img src="/icon.svg" alt="" draggable={false} className="kago-app-icon select-none" />}</span>
+        <h1 className="m-0 line-clamp-2 max-w-full text-[28px] leading-tight font-semibold tracking-tight wrap-anywhere">{title}</h1>
+        <p className="m-0 mt-1.5 max-w-full text-sm text-muted">{subtitle}</p>
         {/* With nothing to ask for, there is no sheet. */}
-        {children ? <section ref={card} className="mt-6 w-full rounded-lg bg-surface p-5 shadow-window ring-1 ring-(--kago-window-edge)">{children}</section> : null}
+        {children ? <section ref={card} className="mt-7 w-full rounded-lg bg-surface p-6 shadow-window-active">{children}</section> : null}
       </div>
     </main>
   );

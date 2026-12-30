@@ -1,7 +1,7 @@
-import { useMemo } from "react";
-import { Archive, Download, Inbox, Trash2 } from "lucide-react";
+import { useMemo, type ReactNode } from "react";
+import { Archive, Download, FolderInput, Inbox, Trash2 } from "lucide-react";
 import type { useFileList } from "@/api/hooks";
-import { KagoIconButton } from "@/components/kago/icon-button";
+import { Button } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
 import { formatSize } from "@/lib/format";
 import type { FileItem } from "@/types/kago";
@@ -36,21 +36,32 @@ export function FileStatusBar({ selectedItems, allItems, readonly, actions, erro
   }, [allItems]);
 
   return (
-    <footer className="kago-toolbar flex h-8 shrink-0 items-center gap-1 border-t pointer-coarse:h-10 pointer-coarse:gap-2 border-line-strong px-3 text-xs text-muted">
+    <footer className="kago-toolbar @container flex h-10 shrink-0 items-center border-t border-line pr-2 pl-4 text-xs text-muted pointer-coarse:h-12">
       {selectedItems.length > 0 ? (
         <>
-          <span className="min-w-0 flex-1 truncate text-ink">
+          <span className="min-w-0 flex-1 truncate font-medium text-ink">
             {t("{count} selected", { count: selectedItems.length })}
             {selectedItems.every((item) => item.kind === "file") ? ` · ${formatSize(selectedItems.reduce((total, item) => total + item.size, 0))}` : ""}
           </span>
-          <KagoIconButton label={t("Download")} className="kago-hit-slop size-6" onClick={() => void actions.download(selectedItems)}><Download /></KagoIconButton>
-          <KagoIconButton label={t("Add to Shelf")} className="kago-hit-slop size-6" onClick={() => void actions.addToShelf(selectedPaths)}><Inbox /></KagoIconButton>
-          <KagoIconButton label={t("Compress")} className="kago-hit-slop size-6" disabled={readonly} onClick={() => void actions.compress(selectedPaths)}><Archive /></KagoIconButton>
-          <KagoIconButton label={t("Move to Trash")} className="kago-hit-slop size-6" disabled={!canTrash(readonly, selectedItems)} onClick={() => void actions.trash(selectedPaths)}><Trash2 /></KagoIconButton>
+          <Action label={t("Download")} icon={<Download />} onClick={() => void actions.download(selectedItems)} />
+          <Action label={t("Move to…")} icon={<FolderInput />} disabled={!canTrash(readonly, selectedItems)} onClick={() => void actions.sendTo("move", selectedPaths)} />
+          <Action label={t("Add to Shelf")} icon={<Inbox />} onClick={() => void actions.addToShelf(selectedPaths)} />
+          <Action label={t("Compress")} icon={<Archive />} disabled={readonly} onClick={() => void actions.compress(selectedPaths)} />
+          <Action label={t("Move to Trash")} icon={<Trash2 />} disabled={!canTrash(readonly, selectedItems)} onClick={() => void actions.trash(selectedPaths)} />
         </>
       ) : (
         <span className="truncate">{error ? t("Couldn’t load") : searching ? (results?.truncated ? t("Showing the first {count} matches", { count: found.length }) : t("{count} item found | {count} items found", { count: found.length })) : summary}{error ? "" : searching ? (searchPending ? ` · ${t("Searching…")}` : searched.isError && results ? ` · ${t("Couldn’t load")}` : "") : fileList.isError ? ` · ${t("Couldn’t load")}` : fileList.data?.partial ? ` · ${t("Loading…")}` : ""}</span>
       )}
     </footer>
+  );
+}
+
+/** One thing to do with the selection, by name where there is room for it. */
+function Action({ label, icon, ...props }: { label: string; icon: ReactNode; disabled?: boolean; onClick: () => void }) {
+  return (
+    <Button variant="ghost" title={label} aria-label={label} className="h-7.5 px-2.5 text-xs pointer-coarse:h-10 @max-lg:px-2" {...props}>
+      {icon}
+      <span className="@max-lg:hidden">{label}</span>
+    </Button>
   );
 }

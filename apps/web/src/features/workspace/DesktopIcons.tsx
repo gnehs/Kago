@@ -44,7 +44,7 @@ export function DesktopIcons({ roots, isAdmin }: { roots: Root[]; isAdmin: boole
   };
 
   return (
-    <div className="absolute inset-y-4 left-4 flex flex-col flex-wrap content-start gap-1">
+    <div className="flex shrink-0 gap-1 p-4 max-sm:grid max-sm:grid-cols-4 max-sm:gap-0 max-sm:px-2 max-sm:pb-0 sm:h-full sm:flex-col sm:flex-wrap sm:content-start">
       {home ? (
         <KagoContextMenu
           menu={
@@ -112,11 +112,12 @@ export function DesktopIcons({ roots, isAdmin }: { roots: Root[]; isAdmin: boole
         </KagoContextMenu>
       ))}
       {home ? null : (
-        <div data-empty="" className="kago-card mt-2 flex w-48 flex-col gap-2 rounded-lg border border-line bg-surface p-3 text-xs text-muted">
+        <div data-empty="" className="kago-card mt-2 flex w-56 flex-col gap-2 max-sm:col-span-4 max-sm:w-auto rounded-lg border border-line bg-surface p-3 text-xs text-muted">
           {isAdmin ? (
             <>
               <p className="m-0">{t("There are no folders yet. Add a location to start browsing files.")}</p>
-              <Button variant="default" onClick={() => store().openApp("settings", "locations")}>{t("Open Locations")}</Button>            </>
+              <Button variant="default" onClick={() => store().openApp("settings", "locations")}>{t("Open Locations")}</Button>
+            </>
           ) : (
             <p className="m-0">{t("No locations available. Contact an administrator")}</p>
           )}
@@ -129,13 +130,13 @@ export function DesktopIcons({ roots, isAdmin }: { roots: Root[]; isAdmin: boole
 /** What each tile holds, on a 24px field. Nothing here has a colour: the tile paints it. */
 const GLYPHS = {
   files: (
-    <KagoAppIcon texture="weave">
+    <KagoAppIcon>
       <path d="M2.5 6.7a2.2 2.2 0 0 1 2.2-2.2h3.8a2.2 2.2 0 0 1 1.8 1l.8 1.2a2.2 2.2 0 0 0 1.8 1h6.4a2.2 2.2 0 0 1 2.2 2.2v7.4a2.2 2.2 0 0 1-2.2 2.2H4.7a2.2 2.2 0 0 1-2.2-2.2z" fillOpacity={0.62} />
       <path d="M2.5 11.9a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v5.4a2.2 2.2 0 0 1-2.2 2.2H4.7a2.2 2.2 0 0 1-2.2-2.2z" />
     </KagoAppIcon>
   ),
   shares: (
-    <KagoAppIcon texture="rings">
+    <KagoAppIcon>
       <path d="M17 6 7 12l10 6" fill="none" strokeWidth={2.2} />
       <circle cx="17.4" cy="5.8" r="3" />
       <circle cx="6.6" cy="12" r="3" />
@@ -143,14 +144,14 @@ const GLYPHS = {
     </KagoAppIcon>
   ),
   trash: (
-    <KagoAppIcon texture="slats">
+    <KagoAppIcon>
       <path d="M9.2 5v-.7a1.5 1.5 0 0 1 1.5-1.5h2.6a1.5 1.5 0 0 1 1.5 1.5V5h3.7a1.1 1.1 0 0 1 0 2.2h-13a1.1 1.1 0 0 1 0-2.2zm1.5 0h2.6v-.5a.3.3 0 0 0-.3-.3h-2a.3.3 0 0 0-.3.3z" fillRule="evenodd" />
       <path d="M6.3 8.7h11.4l-.8 10.3a2.2 2.2 0 0 1-2.2 2H9.3a2.2 2.2 0 0 1-2.2-2zm3.3 2.3a.7.7 0 0 0-.7.75l.4 6a.7.7 0 0 0 1.4-.1l-.4-6a.7.7 0 0 0-.7-.65zm4.8 0a.7.7 0 0 0-.7.65l-.4 6a.7.7 0 0 0 1.4.1l.4-6a.7.7 0 0 0-.7-.75z" fillRule="evenodd" />
     </KagoAppIcon>
   )
 };
 
-const ICON_CLASS = "kago-desktop-icon kago-flat group flex w-28 flex-col items-center gap-1.5 rounded-lg px-1 py-2 text-inherit no-underline outline-none focus-ring";
+const ICON_CLASS = "kago-desktop-icon kago-flat group flex w-28 flex-col max-sm:w-full max-sm:min-w-0 items-center gap-1.5 rounded-lg px-1 py-2 text-inherit no-underline outline-none focus-ring";
 
 function DesktopIcon({ icon, label, tone, ...props }: React.ComponentProps<"button"> & { icon: ReactNode; label: string; /** The colour of the tile. */ tone: string }) {
   return (

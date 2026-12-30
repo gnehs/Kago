@@ -63,7 +63,7 @@ export function TopBar({ user, onOpenPalette }: { user: Actor; onOpenPalette: ()
   }
 
   return (
-    <header className="kago-topbar z-[1] flex h-10 shrink-0 items-center gap-1 border-b border-line-strong px-2 pointer-coarse:h-12">
+    <header className="kago-topbar z-[1] flex h-11 shrink-0 items-center gap-1 px-3 pointer-coarse:h-13">
       <KagoTooltip label={anyVisible ? t("Show desktop") : t("Restore all windows")}>
         <button aria-label="Kago" className="flex h-7 shrink-0 items-center gap-2 rounded-md pr-2.5 pl-1.5 font-semibold outline-none kago-flat focus-ring pointer-coarse:h-9 max-sm:pr-1.5" onClick={toggleDesktop}>
           <BrandMark className="size-5" />
@@ -84,8 +84,8 @@ export function TopBar({ user, onOpenPalette }: { user: Actor; onOpenPalette: ()
                 data-dock={window.id}
                 aria-pressed={window.id === focusedId}
                 className={cn(
-                  "flex h-7 max-w-40 min-w-0 items-center gap-1.5 rounded-md px-2 outline-none focus-ring pointer-coarse:h-9",
-                  window.id === focusedId ? "kago-raised" : "kago-flat text-muted",
+                  "flex h-7.5 max-w-44 min-w-0 items-center gap-2 rounded-md px-2.5 outline-none focus-ring pointer-coarse:h-9",
+                  window.id === focusedId ? "kago-raised font-medium" : "kago-flat text-muted",
                   window.minimized && "text-muted [&_svg]:grayscale [&_img]:grayscale"
                 )}
                 onClick={() => activate(window)}
@@ -100,7 +100,7 @@ export function TopBar({ user, onOpenPalette }: { user: Actor; onOpenPalette: ()
 
       <button
         aria-label={t("Quick open")}
-        className="kago-well flex h-7 shrink-0 items-center justify-center gap-2 rounded-full px-2.5 text-muted outline-none hover:text-ink focus-ring pointer-coarse:h-9 max-sm:aspect-square max-sm:px-0"
+        className="flex h-7.5 shrink-0 items-center justify-center gap-2 rounded-md kago-well px-2.5 text-muted outline-none hover:text-ink focus-ring pointer-coarse:h-9 max-sm:aspect-square max-sm:bg-transparent max-sm:px-0 max-sm:shadow-none"
         onClick={onOpenPalette}
       >
         <Search className="size-3.5" />
@@ -168,7 +168,7 @@ function WindowSwitcher({ windows, focusedId, anyVisible, onToggleDesktop }: { w
           </header>
           <ul className="flex max-h-[60dvh] scroll-fade flex-col gap-1 overflow-y-auto">
             {windows.map((window) => (
-              <li key={window.id} className={cn("flex items-center gap-1 rounded-md pr-1", window.id === front?.id ? "kago-raised" : "hover:bg-hover")}>
+              <li key={window.id} className={cn("flex items-center gap-1 rounded-md pr-1", window.id === front?.id ? "bg-idle" : "hover:bg-hover")}>
                 <button
                   data-dock={window.id}
                   aria-current={window.id === front?.id ? "true" : undefined}

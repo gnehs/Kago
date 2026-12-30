@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 const DISABLED_RAISED = "disabled:[background:color-mix(in_srgb,var(--kago-bg)_55%,var(--kago-surface))]";
 
 export const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium outline-none transition-[color,background-color,filter] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent/60 disabled:pointer-events-none",
+  "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md font-medium outline-none transition-[color,background-color] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent/60 disabled:pointer-events-none",
   {
     variants: {
       variant: {
@@ -19,7 +19,7 @@ export const buttonVariants = cva(
       size: {
         default: "h-(--kago-control-h) px-3",
         sm: "h-6 px-2 text-xs",
-        lg: "h-9 px-4",
+        lg: "h-10 px-4",
         icon: "size-(--kago-control-h)"
       }
     },

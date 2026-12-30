@@ -15,6 +15,7 @@ import { useSsoNotice } from "./features/auth/sso";
 import { ArchivePasswordDialogHost } from "./features/files/ArchivePassword";
 import { BatchRenameDialogHost } from "./features/files/BatchRenameDialog";
 import { CompressDialogHost } from "./features/files/CompressDialog";
+import { DestinationPromptHost } from "./features/files/DestinationPrompt";
 import { TransferConflictDialogHost } from "./features/files/TransferConflicts";
 import { ConvertDialogHost } from "./features/convert/ConvertDialog";
 import { TrackEditorHost } from "./features/convert/TrackEditor";
@@ -36,6 +37,7 @@ export function App() {
       </Routes>
       <KagoDialogHost />
       <CompressDialogHost />
+      <DestinationPromptHost />
       <TransferConflictDialogHost />
       <ConvertDialogHost />
       <TrackEditorHost />

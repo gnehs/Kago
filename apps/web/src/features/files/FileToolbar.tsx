@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Columns3, Ellipsis, FolderPlus, Info, LayoutGrid, List, PanelLeft, RotateCcw, Search, SlidersHorizontal, Square, Star, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, Columns3, Ellipsis, FolderPlus, FolderUp, Info, LayoutGrid, List, PanelLeft, PanelTop, Plus, RotateCcw, Search, Square, Star, Upload, X } from "lucide-react";
 import { KagoIconButton } from "@/components/kago/icon-button";
 import { KagoDropdownMenu, KagoMenuCheckItem, KagoMenuHeading, KagoMenuItem, KagoMenuSeparator } from "@/components/kago/menu";
-import { KagoDivider } from "@/components/kago/divider";
-import { KagoSegmented } from "@/components/kago/segmented";
 import { baseName } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 import { FOCUS_SEARCH_EVENT } from "@/features/workspace/useShortcuts";
@@ -23,7 +21,7 @@ const Grid9 = () => (
   </svg>
 );
 
-/** The sizes of the icon view, in the order its button steps through them. The button shows the one in use. */
+/** The sizes of the icon view. The view button shows the one in use. */
 const iconSizes = [
   { size: "large", label: t("Large"), icon: <Square /> },
   { size: "medium", label: t("Medium"), icon: <LayoutGrid /> },
@@ -42,19 +40,21 @@ type FileToolbarProps = {
   onSearch: (value: string) => void;
   onGo: (delta: -1 | 1) => void;
   onNavigate: (path: string) => void;
+  /** What is to be said of the folder beside its path: that it is read-only. */
+  location: ReactNode;
+  /** Drawn in the title bar, beside the window controls, rather than as a bar of its own under it. What is left empty of it moves the window. */
+  unified: boolean;
   onNewFolder: () => void;
   onUpload: () => void;
+  onUploadFolder: () => void;
   /** Opens the sidebar over the list, in a window too narrow to keep it beside the list. */
   onOpenDrawer: () => void;
   /** The same actions as the right-click menu, for the selection or else the folder. Null when the folder cannot be read. */
   menu: ReactNode;
 };
 
-
-export function FileToolbar({ window, folderView, rootName, readonly, canGoBack, canGoForward, search, onSearch, onGo, onNavigate, onNewFolder, onUpload, onOpenDrawer, menu }: FileToolbarProps) {
+export function FileToolbar({ window, folderView, rootName, readonly, canGoBack, canGoForward, search, onSearch, onGo, onNavigate, location, unified, onNewFolder, onUpload, onUploadFolder, onOpenDrawer, menu }: FileToolbarProps) {
   const store = useWorkspaceStore.getState;
-  const sizeIndex = Math.max(0, iconSizes.findIndex(({ size }) => size === window.iconSize));
-  const iconSize = iconSizes[sizeIndex]!;
   // Picking a view says how this folder is to be shown, here and in every window that comes to it.
   const setView = (view: Partial<FolderView>) => void setFolderView(window.rootSlug, window.logicalPath, view);
   const { own } = folderView;
@@ -87,17 +87,7 @@ export function FileToolbar({ window, folderView, rootName, readonly, canGoBack,
         : folderView.source === "auto"
           ? t("Chosen for what this folder holds")
           : t("Follows the default view");
-  const viewModes = [
-    { mode: "list", label: t("List"), icon: <List />, onClick: () => setView({ viewMode: "list" }) },
-    {
-      mode: "grid",
-      label: window.viewMode === "grid" ? t("Icons ({size}) · click again to change size", { size: iconSize.label }) : t("Icons"),
-      icon: iconSize.icon,
-      // Already in the icon view, the button steps to the next size instead.
-      onClick: () => setView(window.viewMode === "grid" ? { iconSize: iconSizes[(sizeIndex + 1) % iconSizes.length]!.size } : { viewMode: "grid" })
-    },
-    { mode: "columns", label: t("Columns"), icon: <Columns3 />, onClick: () => setView({ viewMode: "columns" }) }
-  ] as const;
+  const viewIcon = window.viewMode === "grid" ? (iconSizes.find(({ size }) => size === window.iconSize) ?? iconSizes[0]).icon : window.viewMode === "columns" ? <Columns3 /> : <List />;
 
   // The list view sorts from its column headers; the other views have none.
   const sortItems = sortColumns.map(({ sortBy, label }) => (
@@ -115,19 +105,20 @@ export function FileToolbar({ window, folderView, rootName, readonly, canGoBack,
     // A narrow window keeps what moves through folders and drops the rest, least needed first: each of those is still
     // in the menu at the end of the bar or on the folder's right click. The sidebar has no room beside the list there,
     // so its button opens it over the list instead.
-    <div className="kago-toolbar @container flex h-10 shrink-0 items-center gap-1 border-b border-line-strong px-2 pointer-coarse:h-12">
+    <div className={cn("@container flex items-center gap-1", unified ? "min-w-0 flex-1" : "kago-toolbar h-11 shrink-0 border-b border-line px-2 pointer-coarse:h-13")}>
       <KagoIconButton label={t("Sidebar")} className="hidden @lg:inline-flex" active={window.sidebarOpen !== false} onClick={() => store().updateWindow(window.id, { sidebarOpen: window.sidebarOpen === false })}><PanelLeft /></KagoIconButton>
       <KagoIconButton label={t("Sidebar")} className="@lg:hidden" onClick={onOpenDrawer}><PanelLeft /></KagoIconButton>
-      <div className="kago-segments mr-1">
-        <KagoIconButton label={t("Back")} size="sm" disabled={!canGoBack} onClick={() => onGo(-1)}><ChevronLeft /></KagoIconButton>
-        <KagoIconButton label={t("Forward")} size="sm" disabled={!canGoForward} onClick={() => onGo(1)}><ChevronRight /></KagoIconButton>
+      <div className="mr-1 flex shrink-0">
+        <KagoIconButton label={t("Back")} className="w-7" disabled={!canGoBack} onClick={() => onGo(-1)}><ChevronLeft /></KagoIconButton>
+        <KagoIconButton label={t("Forward")} className="w-7" disabled={!canGoForward} onClick={() => onGo(1)}><ChevronRight /></KagoIconButton>
       </div>
-      <div className={cn("min-w-0 flex-1", searchShown ? "hidden @2xl:flex" : "flex")}>
+      <div className={cn("min-w-0 flex-1 items-center gap-2 overflow-hidden", searchShown ? "hidden @2xl:flex" : "flex")}>
         <Breadcrumb window={window} rootName={rootName} onNavigate={onNavigate} />
+        {location}
       </div>
 
       <KagoIconButton label={t("Search")} className={cn("@2xl:hidden", searchShown && "hidden")} onClick={openSearch}><Search /></KagoIconButton>
-      <label className={cn("kago-well h-7 items-center gap-1.5 rounded-full px-2.5 @2xl:flex @2xl:w-40 @2xl:flex-none", searchShown ? "flex min-w-0 flex-1" : "hidden")}>
+      <label className={cn("kago-well h-(--kago-control-h) items-center gap-2 rounded-md px-2.5 @2xl:flex @2xl:w-44 @2xl:flex-none @4xl:w-56", searchShown ? "flex min-w-0 flex-1" : "hidden")}>
         <Search className="size-3.5 shrink-0 text-muted" />
         <input
           ref={searchField}
@@ -150,17 +141,15 @@ export function FileToolbar({ window, folderView, rootName, readonly, canGoBack,
         ) : null}
       </label>
 
-      {/* A phone has no room for the field beside these, so they step aside while it is searched and come back with the path. */}
+      {/*
+        Everything here is a flat glyph but the button at the end, the one that puts something into the folder. A phone
+        has no room for the field beside these, so they step aside while it is searched and come back with the path.
+      */}
       <div className={cn("shrink-0 items-center gap-1", searchShown ? "hidden @md:flex" : "flex")}>
-        <KagoDivider className="hidden @md:block" />
-        {/* Already in the icon view, its segment steps to the next size instead; each mode says what a press of it does. */}
-        <span className="hidden @md:contents">
-          <KagoSegmented iconOnly label={t("View as")} options={viewModes.map(({ mode, label, icon }) => ({ value: mode, label, icon }))} value={window.viewMode} onChange={(mode) => viewModes.find((item) => item.mode === mode)?.onClick()} />
-        </span>
-        {/* A phone has no room for these beside the path: one button shows the view in use, and its menu holds every view, every size of icon and the order. */}
         <KagoDropdownMenu
-          label={t("View as")}
-          className="@md:hidden"
+          label={t("View")}
+          wide
+          className="gap-1 px-2"
           menu={
             <>
               <KagoMenuCheckItem checked={window.viewMode === "list"} onClick={() => setView({ viewMode: "list" })}>{t("List")}</KagoMenuCheckItem>
@@ -170,6 +159,7 @@ export function FileToolbar({ window, folderView, rootName, readonly, canGoBack,
                 </KagoMenuCheckItem>
               ))}
               <KagoMenuCheckItem checked={window.viewMode === "columns"} onClick={() => setView({ viewMode: "columns" })}>{t("Columns")}</KagoMenuCheckItem>
+              {/* The list view sorts from its column headers; the other views have none. */}
               {window.viewMode === "list" ? null : (
                 <>
                   <KagoMenuSeparator />
@@ -177,24 +167,8 @@ export function FileToolbar({ window, folderView, rootName, readonly, canGoBack,
                   {sortItems}
                 </>
               )}
-            </>
-          }
-        >
-          {viewModes.find(({ mode }) => mode === window.viewMode)?.icon ?? <List />}
-        </KagoDropdownMenu>
-
-        {window.viewMode === "list" ? null : (
-          <KagoDropdownMenu label={t("Sort by")} className="hidden @md:flex" menu={sortItems}>
-            <ArrowUpDown />
-          </KagoDropdownMenu>
-        )}
-        <KagoDropdownMenu
-          label={t("View options")}
-          className="hidden @md:flex"
-          menu={
-            <>
-              <div className="px-2 py-1 text-xs text-muted">{viewOrigin}</div>
               <KagoMenuSeparator />
+              <KagoMenuHeading>{viewOrigin}</KagoMenuHeading>
               {/* Passing the view down passes all of it, as it looks now, not just the parts set by hand. */}
               <KagoMenuItem
                 closeOnClick={false}
@@ -219,17 +193,32 @@ export function FileToolbar({ window, folderView, rootName, readonly, canGoBack,
             </>
           }
         >
-          <SlidersHorizontal />
+          {viewIcon}
+          <ChevronDown className="size-3.5! text-muted" />
         </KagoDropdownMenu>
+        {/* The narrowest window leaves it to the menu beside it, which has it too. */}
+        <KagoIconButton label={t("Info (⌘I)")} className="hidden @sm:inline-flex" active={Boolean(window.inspectorOpen)} onClick={() => store().updateWindow(window.id, { inspectorOpen: !window.inspectorOpen })}><Info /></KagoIconButton>
+        {menu ? <KagoDropdownMenu label={window.selectedItems.length > 0 ? t("All actions for the selection") : t("Folder actions")} menu={menu}><Ellipsis /></KagoDropdownMenu> : null}
       </div>
-
-      <KagoDivider className="hidden @xl:block" />
-      <KagoIconButton label={t("New folder")} className="hidden @xl:inline-flex" disabled={readonly} onClick={onNewFolder}><FolderPlus /></KagoIconButton>
-      <KagoIconButton label={t("Upload files")} className="hidden @xl:inline-flex" disabled={readonly} onClick={onUpload}><Upload /></KagoIconButton>
-      <KagoDivider className="hidden @sm:block" />
-      {/* The narrowest window leaves it to the menu beside it, which has it too. */}
-      <KagoIconButton label={t("Info (⌘I)")} className="hidden @sm:inline-flex" active={Boolean(window.inspectorOpen)} onClick={() => store().updateWindow(window.id, { inspectorOpen: !window.inspectorOpen })}><Info /></KagoIconButton>
-      {menu ? <KagoDropdownMenu label={window.selectedItems.length > 0 ? t("All actions for the selection") : t("Folder actions")} menu={menu}><Ellipsis /></KagoDropdownMenu> : null}
+      <KagoDropdownMenu
+        label={t("New")}
+        raised
+        wide
+        className="ml-1.5 hidden px-2 font-medium @md:flex @3xl:pl-2.5"
+        menu={
+          <>
+            <KagoMenuItem icon={<Upload />} disabled={readonly} onClick={onUpload}>{t("Upload files")}</KagoMenuItem>
+            <KagoMenuItem icon={<FolderUp />} disabled={readonly} onClick={onUploadFolder}>{t("Upload folder")}</KagoMenuItem>
+            <KagoMenuItem icon={<FolderPlus />} disabled={readonly} onClick={onNewFolder}>{t("New folder")}</KagoMenuItem>
+            <KagoMenuSeparator />
+            <KagoMenuItem icon={<PanelTop />} shortcut="⌥T" onClick={() => store().openTab(window.id, window)}>{t("New tab")}</KagoMenuItem>
+          </>
+        }
+      >
+        <Plus />
+        <span className="hidden @3xl:inline">{t("New")}</span>
+        <ChevronDown className="hidden size-3.5! text-muted @3xl:block" />
+      </KagoDropdownMenu>
     </div>
   );
 }

@@ -113,7 +113,7 @@ function itemProps({ window, items, selectedPaths, onSelect, onOpen, onContextIt
   };
 }
 
-const selectedClass = (focused: boolean, selected: boolean) => (selected ? (focused ? "kago-selection kago-selection-raised" : "bg-accent-soft") : "hover:bg-hover");
+const selectedClass = (focused: boolean, selected: boolean) => (selected ? (focused ? "kago-selection" : "bg-idle") : "hover:bg-hover");
 
 /**
  * Where a chosen row stands among the chosen rows around it. Rows chosen one under another are drawn as one block,
@@ -147,7 +147,7 @@ function ListView(props: ViewProps) {
   const list = useListbox(props.onHold);
   return (
     <div className="@container min-w-0">
-      <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-line bg-surface px-3 text-xs text-muted" style={{ height: LIST_HEADER_HEIGHT }}>
+      <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-line bg-surface px-4 text-xs text-muted" style={{ height: LIST_HEADER_HEIGHT }}>
         <SortHeader window={window} sortBy="name" label={t("Name")} className="min-w-0 flex-1" />
         <SortHeader window={window} sortBy="mtime" label={t("Modified")} className="hidden w-36 @md:flex" />
         <SortHeader window={window} sortBy="size" label={t("Size")} className="w-20 justify-end" />
@@ -158,7 +158,7 @@ function ListView(props: ViewProps) {
           const selected = selectedPaths.has(item.path);
           const open = tree?.expanded.has(item.path) ?? false;
           return (
-            <div key={item.path} role="option" data-run={selectionRun(items, range.start + offset, selectedPaths)} className={cn("mx-1 flex h-(--kago-row-h) items-center gap-2 rounded-sm px-2", selectedClass(focused, selected), stateClass(props, item))} {...itemProps(props, list, item, range.start + offset)}>
+            <div key={item.path} role="option" data-run={selectionRun(items, range.start + offset, selectedPaths)} className={cn("mx-2 flex h-(--kago-row-h) items-center gap-2 rounded-md px-2", selectedClass(focused, selected), stateClass(props, item))} {...itemProps(props, list, item, range.start + offset)}>
               <span className="flex min-w-0 flex-1 items-center gap-2" style={{ paddingLeft: (tree?.depths[range.start + offset] ?? 0) * TREE_INDENT }}>
                 {tree ? (
                   item.kind === "folder" ? (
@@ -253,10 +253,10 @@ function GridView(props: ViewProps) {
         return (
           // Every cell is the same height whatever the length of its name, so rows can be placed without measuring them.
           <div key={item.path} role="option" title={props.locateFrom !== undefined ? whereIn(props.locateFrom, item) || undefined : undefined} className={cn("flex flex-col items-center gap-1 overflow-hidden rounded-md p-1.5", stateClass(props, item))} style={{ height: layout.cellHeight }} {...itemProps(props, list, item, range.start + offset)}>
-            <div className={cn("flex shrink-0 items-center justify-center rounded-md", selected && "bg-hover ring-1 ring-line ring-inset")} style={{ width: icon + 8, height: icon + 8 }}>
+            <div className={cn("flex shrink-0 items-center justify-center rounded-md", selected && (focused ? "kago-selection" : "bg-idle"))} style={{ width: icon + 8, height: icon + 8 }}>
               <FileThumbnail url={thumbnailUrl(window.rootSlug, item.path)} item={item} size={icon} />
             </div>
-            <span className={cn("line-clamp-2 max-w-full rounded-sm px-1.5 text-center leading-4 break-words", selectedClass(focused, selected))}>
+            <span className={cn("line-clamp-2 max-w-full rounded-sm px-1.5 text-center leading-4 break-words", selected && selectedClass(focused, true))}>
               <TagDots tags={item.tags} className="mr-1 inline-flex align-[-1px]" />
               <FittedName name={item.name} file={item.kind === "file"} width={layout.cellWidth - 24} />
               <UploadRing into={props.uploadsInto} item={item} selected={selected && focused} className="ml-1 inline-block align-[-2px]" />
@@ -353,7 +353,7 @@ export function PendingUploads({ items, after, grid, tree, layout, iconSize }: {
   return (
     <div role="status" aria-label={t("Uploading…")} className="@container pb-2">
       {items.map((item) => (
-        <div key={item.key} className="mx-1 flex h-(--kago-row-h) items-center gap-2 rounded-sm px-2">
+        <div key={item.key} className="mx-2 flex h-(--kago-row-h) items-center gap-2 rounded-md px-2">
           {tree ? <span className="-mx-1 size-4 shrink-0" /> : null}
           <FileIcon item={{ kind: item.kind, type: "", name: item.name }} />
           <span className="min-w-0 flex-1 truncate text-muted">{item.name}</span>
@@ -475,7 +475,7 @@ function Column({ column, index, opened, revealers, onSelect, onTap, onHold, onS
             const selected = shared.selectedPaths.has(item.path);
             return (
               // A folder the next column was opened from stays marked after the selection has moved on into it.
-              <div key={item.path} role="option" data-run={selectionRun(items, range.start + offset, shared.selectedPaths)} className={cn("mx-1 flex h-(--kago-row-h) items-center gap-2 rounded-sm px-2", selected ? selectedClass(focused, true) : item.path === opened ? "bg-accent-soft" : "hover:bg-hover", stateClass(view, item))} {...itemProps(view, list, item, range.start + offset)}>
+              <div key={item.path} role="option" data-run={selectionRun(items, range.start + offset, shared.selectedPaths)} className={cn("mx-2 flex h-(--kago-row-h) items-center gap-2 rounded-md px-2", selected ? selectedClass(focused, true) : item.path === opened ? "bg-idle" : "hover:bg-hover", stateClass(view, item))} {...itemProps(view, list, item, range.start + offset)}>
                 <FileIcon item={item} />
                 <span className="min-w-0 flex-1 truncate">{item.name}</span>
                 <TagDots tags={item.tags} />

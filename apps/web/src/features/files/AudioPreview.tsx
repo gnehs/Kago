@@ -615,7 +615,7 @@ function TrackList({
               <button
                 type="button"
                 aria-current={chosen || undefined}
-                className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left outline-none focus-ring", chosen ? (focused ? "kago-selection kago-selection-raised" : "bg-accent-soft") : "hover:bg-hover")}
+                className={cn("flex h-8 w-full items-center gap-2 rounded-md px-2 text-left outline-none focus-ring", chosen ? (focused ? "kago-selection" : "bg-idle") : "hover:bg-hover")}
                 onClick={(event) => {
                   onSelect(index);
                   if (event.detail > 0) returnFocus();
