@@ -120,6 +120,8 @@ export const ja: Dictionary = {
   "Plain text": "プレーンテキスト",
   "Name": "名前",
   "Modified": "変更日時",
+  "Today {time}": "今日 {time}",
+  "Yesterday {time}": "昨日 {time}",
   "Size": "サイズ",
   "Kind": "種類",
   "Collapse folder": "フォルダを折りたたむ",

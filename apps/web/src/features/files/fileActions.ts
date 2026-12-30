@@ -3,7 +3,7 @@ import { invalidateKeys } from "@/api/invalidations";
 import { keys } from "@/api/keys";
 import { api, apiTask, downloadUrl, zipDownloadUrl } from "@/api/client";
 import { dropLeft } from "@/api/hooks";
-import { formatSize } from "@/lib/format";
+import { errorMessage, formatSize } from "@/lib/format";
 import { baseName, isInside, isWithin, needsNormalizing, nfc, parentPath, triggerDownload } from "@/lib/paths";
 import { run } from "@/lib/run";
 import { randomId } from "@/lib/utils";
@@ -14,6 +14,8 @@ import { hideLeaving, leavingSettled, showLeaving } from "@/stores/leaving";
 import { followTask } from "@/features/tasks/taskToast";
 import { isActiveTask } from "@/features/tasks/taskUtils";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { fileViews } from "./fileLayout";
+import { askNameInline, canRenameInline, endRename } from "./inlineRename";
 import { resolveConflicts } from "./TransferConflicts";
 import type { FileItem, FileTask, Root, TrashItem } from "@/types/kago";
 import { t } from "@/lib/i18n";
@@ -131,29 +133,66 @@ export async function pasteClipboard(queryClient: QueryClient, destination: File
 export function newFolderIn(queryClient: QueryClient, folder: FileRef, scope: string | null = null) {
   return run(async () => {
     const name = nfc((await promptText({ window: scope, title: t("New folder"), defaultValue: t("untitled folder"), confirmLabel: t("Create") })) ?? "");
-    if (!name) return false;
-    await api("/api/fs/mkdir", { method: "POST", body: JSON.stringify({ rootSlug: folder.rootSlug, path: folder.path, name }) });
+    if (!name) return null;
+    const made = await api<{ path: string }>("/api/fs/mkdir", { method: "POST", body: JSON.stringify({ rootSlug: folder.rootSlug, path: folder.path, name }) });
     await queryClient.invalidateQueries({ queryKey: keys.fs.list(folder.rootSlug, folder.path) });
-    return true;
+    if (scope) selectNew(scope, made.path);
+    return made.path;
   }, t("Couldn’t create the folder"));
 }
 
-/** Asks for another name for an item. `onRenamed` hears where it is now before any listing is asked for again. */
-export function renameFile(queryClient: QueryClient, item: FileRef & { name: string; kind?: FileItem["kind"] }, onRenamed?: (path: string) => void, scope: string | null = null) {
+/** Selects something just made, once the window lists it, and scrolls to it. A window showing another folder is left alone. */
+function selectNew(windowId: string, path: string) {
+  // The listing has come, but the window has yet to draw it.
+  requestAnimationFrame(() => {
+    const view = fileViews.get(windowId);
+    const index = view?.items.findIndex((item) => item.path === path) ?? -1;
+    if (index === -1) return;
+    useWorkspaceStore.getState().selectItems(windowId, [path]);
+    view!.reveal(index);
+  });
+}
+
+/**
+ * Asks for another name for an item: where it stands in the list when `inline` and the window lists it, in a dialog
+ * otherwise. `onRenamed` hears where it is now before any listing is asked for again. */
+export function renameFile(queryClient: QueryClient, item: FileRef & { name: string; kind?: FileItem["kind"] }, onRenamed?: (path: string) => void, scope: string | null = null, inline = false) {
   return run(async () => {
     // A file's name is selected without its extension, so typing over it keeps the type; a dotfile's whole name is its name.
     const dot = item.name.lastIndexOf(".");
     const selectEnd = item.kind === "file" && dot > 0 ? dot : undefined;
+    const rename = (name: string) => api<{ path: string }>("/api/fs/rename", { method: "POST", body: JSON.stringify({ rootSlug: item.rootSlug, path: item.path, name }) });
+    if (inline && scope && canRenameInline(scope, item.path)) {
+      let typed = item.name;
+      try {
+        for (;;) {
+          const name = nfc((await askNameInline(scope, item.path, typed, selectEnd)) ?? "");
+          // Confirming the unchanged name still goes through for an NFD file, which rewrites it as NFC.
+          if (!name || (name === item.name && !needsNormalizing(item.path))) return;
+          try {
+            return await followRename(await rename(name));
+          } catch (error) {
+            // A name that is taken or not allowed is given back to be put right, not lost.
+            toast(errorMessage(error, t("Couldn’t rename")), "error");
+            typed = name;
+          }
+        }
+      } finally {
+        endRename(item.path);
+      }
+    }
     const name = nfc((await promptText({ window: scope, title: t("Rename"), defaultValue: item.name, selectEnd, confirmLabel: t("Rename") })) ?? "");
-    // Confirming the unchanged name still goes through for an NFD file, which rewrites it as NFC.
     if (!name || (name === item.name && !needsNormalizing(item.path))) return;
-    const renamed = await api<{ path: string }>("/api/fs/rename", { method: "POST", body: JSON.stringify({ rootSlug: item.rootSlug, path: item.path, name }) });
+    await followRename(await rename(name));
+  }, t("Couldn’t rename"));
+
+  async function followRename(renamed: { path: string }) {
     // Every window showing a renamed folder, or one inside it, follows it to its new name.
     useWorkspaceStore.getState().followFolder(item, { rootSlug: item.rootSlug, path: renamed.path });
     onRenamed?.(renamed.path);
     // The item may sit in a folder opened in place rather than in the window's own.
     await queryClient.invalidateQueries({ queryKey: keys.fs.list(item.rootSlug, parentPath(item.path)), exact: true }, { cancelRefetch: false });
-  }, t("Couldn’t rename"));
+  }
 }
 
 /** Past this much to copy, moving to the Trash is slow enough to ask whether it is wanted at all. */

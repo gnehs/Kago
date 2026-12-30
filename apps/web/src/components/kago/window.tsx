@@ -16,13 +16,12 @@ export function KagoWindow({
   window,
   icon,
   titleExtra,
-  titleBar,
   toolbar,
   keepMounted,
   className,
   children,
   ...props
-}: Omit<React.ComponentProps<"section">, "title"> & { window: WindowFrame; icon?: ReactNode; titleExtra?: ReactNode; /** Takes the place of the icon and title in the middle of the title bar, for a window that has more to show there than its name. */ titleBar?: ReactNode; /** The window's bar of tools, when it is to be the title bar as well: one taller bar with the window controls at its end, in place of two. */ toolbar?: ReactNode; /** Hide rather than unmount while minimized, for content that holds unsaved work. */ keepMounted?: boolean }) {
+}: Omit<React.ComponentProps<"section">, "title"> & { window: WindowFrame; icon?: ReactNode; titleExtra?: ReactNode; /** The window's bar of tools, when it is to be the title bar as well: one taller bar with the window controls at its end, in place of two. */ toolbar?: ReactNode; /** Hide rather than unmount while minimized, for content that holds unsaved work. */ keepMounted?: boolean }) {
   const store = useWorkspaceStore.getState;
   const update = (patch: WindowPatch) => store().updateWindow(window.id, patch);
   const focused = useFocused(window.id);
@@ -81,10 +80,11 @@ export function KagoWindow({
       >
         <div className="kago-window-controls">
           <WindowControl label={t("Close window (⌥W)")} closes icon={X} onClick={() => void requestCloseWindow(window.id)} />
-          <WindowControl label={t("Minimize")} icon={Minus} onClick={() => minimizeWindows([window.id])} />
+          {/* Beside a bar of tools a phone has room for one key; the Kago button in the top bar puts the windows away. */}
+          {compact && toolbar ? null : <WindowControl label={t("Minimize")} icon={Minus} onClick={() => minimizeWindows([window.id])} />}
           {compact ? null : <WindowControl label={window.maximized ? t("Restore size") : t("Maximize")} icon={window.maximized ? Minimize2 : Maximize2} onClick={() => update({ maximized: !window.maximized })} />}
         </div>
-        {toolbar ?? titleBar ?? (
+        {toolbar ?? (
           <div className={cn("flex min-w-0 flex-1 items-center justify-center gap-1.5 font-medium", !focused && "text-muted")}>
             {icon}
             <span className="truncate">{window.title}</span>

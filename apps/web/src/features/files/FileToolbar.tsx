@@ -42,8 +42,6 @@ type FileToolbarProps = {
   onNavigate: (path: string) => void;
   /** What is to be said of the folder beside its path: that it is read-only. */
   location: ReactNode;
-  /** Drawn in the title bar, beside the window controls, rather than as a bar of its own under it. What is left empty of it moves the window. */
-  unified: boolean;
   onNewFolder: () => void;
   onUpload: () => void;
   onUploadFolder: () => void;
@@ -53,7 +51,7 @@ type FileToolbarProps = {
   menu: ReactNode;
 };
 
-export function FileToolbar({ window, folderView, rootName, readonly, canGoBack, canGoForward, search, onSearch, onGo, onNavigate, location, unified, onNewFolder, onUpload, onUploadFolder, onOpenDrawer, menu }: FileToolbarProps) {
+export function FileToolbar({ window, folderView, rootName, readonly, canGoBack, canGoForward, search, onSearch, onGo, onNavigate, location, onNewFolder, onUpload, onUploadFolder, onOpenDrawer, menu }: FileToolbarProps) {
   const store = useWorkspaceStore.getState;
   // Picking a view says how this folder is to be shown, here and in every window that comes to it.
   const setView = (view: Partial<FolderView>) => void setFolderView(window.rootSlug, window.logicalPath, view);
@@ -104,13 +102,13 @@ export function FileToolbar({ window, folderView, rootName, readonly, canGoBack,
   return (
     // A narrow window keeps what moves through folders and drops the rest, least needed first: each of those is still
     // in the menu at the end of the bar or on the folder's right click. The sidebar has no room beside the list there,
-    // so its button opens it over the list instead.
-    <div className={cn("@container flex items-center gap-1", unified ? "min-w-0 flex-1" : "kago-toolbar h-11 shrink-0 border-b border-line px-2 pointer-coarse:h-13")}>
+    // so its button opens it over the list instead. It is drawn in the title bar; what is left empty of it moves the window.
+    <div className="@container flex min-w-0 flex-1 items-center gap-1">
       <KagoIconButton label={t("Sidebar")} className="hidden @lg:inline-flex" active={window.sidebarOpen !== false} onClick={() => store().updateWindow(window.id, { sidebarOpen: window.sidebarOpen === false })}><PanelLeft /></KagoIconButton>
       <KagoIconButton label={t("Sidebar")} className="@lg:hidden" onClick={onOpenDrawer}><PanelLeft /></KagoIconButton>
       <div className="mr-1 flex shrink-0">
         <KagoIconButton label={t("Back")} className="w-7" disabled={!canGoBack} onClick={() => onGo(-1)}><ChevronLeft /></KagoIconButton>
-        <KagoIconButton label={t("Forward")} className="w-7" disabled={!canGoForward} onClick={() => onGo(1)}><ChevronRight /></KagoIconButton>
+        <KagoIconButton label={t("Forward")} className="hidden w-7 @sm:inline-flex" disabled={!canGoForward} onClick={() => onGo(1)}><ChevronRight /></KagoIconButton>
       </div>
       <div className={cn("min-w-0 flex-1 items-center gap-2 overflow-hidden", searchShown ? "hidden @2xl:flex" : "flex")}>
         <Breadcrumb window={window} rootName={rootName} onNavigate={onNavigate} />

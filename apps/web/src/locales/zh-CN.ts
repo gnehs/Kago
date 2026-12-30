@@ -120,6 +120,8 @@ export const zhCN: Dictionary = {
   "Plain text": "纯文本",
   "Name": "名称",
   "Modified": "修改时间",
+  "Today {time}": "今天 {time}",
+  "Yesterday {time}": "昨天 {time}",
   "Size": "大小",
   "Kind": "种类",
   "Collapse folder": "收起文件夹",

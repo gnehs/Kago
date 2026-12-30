@@ -4,6 +4,7 @@ import { keys } from "@/api/keys";
 import { fileViews } from "@/features/files/fileLayout";
 import { pasteClipboard, renameFile, setClipboard, trashFiles } from "@/features/files/fileActions";
 import { nfc, parentPath } from "@/lib/paths";
+import { isVideoType } from "@/lib/format";
 import { keyboardTaken } from "@/lib/keyboard";
 import { useClipboardStore } from "@/stores/clipboard";
 import { activeFileWindow, activeWindowId, requestCloseWindow, useWorkspaceStore } from "@/stores/workspace";
@@ -17,6 +18,9 @@ export const FOCUS_SEARCH_EVENT = "kago:focus-search";
 const TYPE_AHEAD_MS = 700;
 /** Where a Shift-selection started, by window. The selection's last path is the end that moves. */
 const anchors = new Map<string, string>();
+
+/** Space on a focused button presses it. */
+const onControl = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest("button, a, [role=button], [role=tab], [role=treeitem], [role=listitem]"));
 
 /** Keyboard shortcuts. Everything except the palette acts on the active window only. */
 export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onOpenPalette: () => void }) {
@@ -49,6 +53,13 @@ export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onO
       const previewActive = store.previewWindows.some((window) => window.id === focused);
       // Escape dismisses a preview the way it used to dismiss the preview dialog.
       if ((closes || (previewActive && event.key === "Escape")) && [...store.appWindows, ...store.previewWindows].some((window) => window.id === focused)) {
+        event.preventDefault();
+        void requestCloseWindow(focused!);
+        return;
+      }
+      // Space opened it and Space puts it away again, but for what plays, where it stops and starts it.
+      const preview = store.previewWindows.find((window) => window.id === focused)?.preview.item;
+      if (preview && event.key === " " && !mod && !event.altKey && !/^(audio|video)\//.test(preview.type) && !isVideoType(preview.type) && !onControl(event.target)) {
         event.preventDefault();
         void requestCloseWindow(focused!);
         return;
@@ -99,7 +110,7 @@ export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onO
         const item = active.selectedItems.length === 1 ? items.find((entry) => entry.path === active.selectedItems[0]) : undefined;
         if (!item || view?.readonly || item.readonly) return;
         event.preventDefault();
-        void renameFile(queryClient, { rootSlug: active.rootSlug, path: item.path, name: item.name, kind: item.kind }, () => store.selectItems(active.id, []), active.id);
+        void renameFile(queryClient, { rootSlug: active.rootSlug, path: item.path, name: item.name, kind: item.kind }, (path) => store.selectItems(active.id, [path]), active.id, true);
       } else if (event.key === "Delete" || (mod && event.key === "Backspace")) {
         if (active.selectedItems.length === 0 || view?.readonly || items.some((item) => item.readonly && active.selectedItems.includes(item.path))) return;
         event.preventDefault();
@@ -160,6 +171,12 @@ export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onO
         anchors.set(active.id, items[nextIndex]!.path);
         store.selectItems(active.id, [items[nextIndex]!.path]);
         view?.reveal(nextIndex);
+      } else if (event.key === " " && !mod && !event.altKey && Date.now() - typedAt > TYPE_AHEAD_MS) {
+        // A look at the file, as Finder's Quick Look: Space opens it, and Space again puts it away.
+        const item = items.find((entry) => entry.path === active.selectedItems.at(-1));
+        if (item?.kind !== "file" || onControl(event.target)) return;
+        event.preventDefault();
+        if (!event.repeat) window.dispatchEvent(new CustomEvent(OPEN_ITEM_EVENT, { detail: { windowId: active.id, path: item.path } }));
       } else if (event.key === "Enter") {
         const selectedPath = active.selectedItems.at(-1);
         const item = items.find((entry) => entry.path === selectedPath);
@@ -170,7 +187,7 @@ export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onO
         else store.navigate(active.id, { rootSlug: active.rootSlug, logicalPath: selectedPath });
       } else if (event.key === "Escape") {
         store.selectItems(active.id, []);
-      } else if (!mod && !event.altKey && event.key.length === 1 && (event.key !== " " || typed)) {
+      } else if (!mod && !event.altKey && event.key.length === 1) {
         // Typing a name picks the first item that starts with it, as a file manager does.
         const now = Date.now();
         typed = (now - typedAt > TYPE_AHEAD_MS ? "" : typed) + nfc(event.key).toLowerCase();

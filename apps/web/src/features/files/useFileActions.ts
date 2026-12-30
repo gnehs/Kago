@@ -198,7 +198,7 @@ export function useFileActions(window: FileWindow) {
         await attempt();
       }, t("Upload failed"));
     },
-    rename: (item: FileItem) => renameFile(queryClient, { rootSlug: window.rootSlug, path: item.path, name: item.name, kind: item.kind }, clearSelection, window.id),
+    rename: (item: FileItem) => renameFile(queryClient, { rootSlug: window.rootSlug, path: item.path, name: item.name, kind: item.kind }, (path) => useWorkspaceStore.getState().selectItems(window.id, [path]), window.id, true),
     /** Asks for a pattern and names the items by it. What is beside each of them, in its own folder, has its name taken. */
     renameMany: (items: FileItem[]) =>
       run(async () => {

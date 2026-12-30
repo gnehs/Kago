@@ -344,7 +344,8 @@ function Node({ tree, rootSlug, path, label, depth, locked }: { tree: Tree; root
           aria-current={current ? "location" : undefined}
           onFocus={(event) => event.target === event.currentTarget && tree.setTabStop(key)}
           onKeyDown={(event) => navigate(event, () => (event.metaKey || event.ctrlKey ? openTab() : tree.onNavigate(here)), { open, setOpen: (next) => (next ? tree.expand(key) : open && tree.toggle(key)) })}
-          className={cn("flex h-7.5 pointer-coarse:h-10 items-center gap-2 outline-none focus-ring rounded-md pr-2", current ? "kago-highlight font-medium" : "hover:bg-hover", tree.dropTarget === key && "ring-2 ring-accent ring-inset")}
+          className={cn("flex h-7.5 pointer-coarse:h-10 items-center gap-2 outline-none focus-ring rounded-md pr-2", // A favorite is marked where it stands among the favorites; two marks would read as two places.
+            current ? cn("font-medium", favorite ? "hover:bg-hover" : "kago-highlight") : "hover:bg-hover", tree.dropTarget === key && "ring-2 ring-accent ring-inset")}
           style={{ paddingLeft: 4 + depth * INDENT }}
           onClick={(event) => (event.metaKey || event.ctrlKey ? openTab() : tree.onNavigate(here))}
           onAuxClick={(event) => event.button === 1 && openTab()}

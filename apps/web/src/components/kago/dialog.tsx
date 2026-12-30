@@ -37,7 +37,7 @@ export function KagoDialog({ open, onClose, title, question, scope, onGone, clas
           <Dialog.Title className="m-0 text-center text-base font-semibold tracking-tight text-balance">{title}</Dialog.Title>
         </header>
       ) : (
-        <Dialog.Title className="m-0 px-5 pt-5 text-base font-semibold tracking-tight">{title}</Dialog.Title>
+        <Dialog.Title className="m-0 px-4 pt-5 text-base font-semibold tracking-tight">{title}</Dialog.Title>
       )}
       {children}
     </>

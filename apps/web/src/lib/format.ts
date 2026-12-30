@@ -61,6 +61,21 @@ export const formatUnixClock = (seconds: number) => clockFormat.format(new Date(
 export const formatUnixDay = (seconds: number, nowSeconds = Date.now() / 1000) =>
   (new Date(seconds * 1000).getFullYear() === new Date(nowSeconds * 1000).getFullYear() ? dayFormat : dayYearFormat).format(new Date(seconds * 1000));
 
+const timeFormat = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" });
+
+/**
+ * When a file was changed, for a column read down: today and yesterday by name, the year only where it is not this
+ * one, and the time only while it is recent enough to matter. The whole of it is `formatDate`.
+ */
+export function formatRecentDate(ms: number, now = Date.now()) {
+  const date = new Date(ms);
+  const today = new Date(now);
+  const daysAgo = (days: number) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - days).toDateString() === date.toDateString();
+  if (daysAgo(0)) return t("Today {time}", { time: timeFormat.format(date) });
+  if (daysAgo(1)) return t("Yesterday {time}", { time: timeFormat.format(date) });
+  return date.getFullYear() === today.getFullYear() ? `${dayFormat.format(date)} ${timeFormat.format(date)}` : dayYearFormat.format(date);
+}
+
 /** Files the video player takes; RealMedia has no `video/` type of its own. */
 export const isVideoType = (type: string) => type.startsWith("video/") || type.startsWith("application/vnd.rn-realmedia");
 

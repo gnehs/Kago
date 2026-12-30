@@ -120,6 +120,8 @@ export const zhTW: Dictionary = {
   "Plain text": "純文字",
   "Name": "名稱",
   "Modified": "修改時間",
+  "Today {time}": "今天 {time}",
+  "Yesterday {time}": "昨天 {time}",
   "Size": "大小",
   "Kind": "種類",
   "Collapse folder": "收合資料夾",

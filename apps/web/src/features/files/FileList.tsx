@@ -4,7 +4,7 @@ import { thumbnailUrl } from "@/api/client";
 import { KagoLoading } from "@/components/kago/empty-state";
 import { KagoProgressRing } from "@/components/kago/progress-ring";
 import { TagDots } from "@/features/tags/TagDots";
-import { formatDate, formatSize, kindLabel } from "@/lib/format";
+import { formatDate, formatRecentDate, formatSize, kindLabel } from "@/lib/format";
 import { parentPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 import { useClipboardStore } from "@/stores/clipboard";
@@ -15,6 +15,7 @@ import { startDragOut } from "./dragOut";
 import { FileIcon, FileTile } from "@/components/kago/file-icon";
 import { FileThumbnail } from "@/components/kago/file-thumbnail";
 import { GRID_SIZES, LIST_HEADER_HEIGHT, revealIndex, useFileLayout, useVisibleRange, type FileLayout, type FileTree } from "./fileLayout";
+import { RenameField, useRenamingPath } from "./RenameField";
 import { useTouchPress, type TouchPress } from "./useTouchPress";
 import type { PendingItem } from "./useUploadsHere";
 import { t } from "@/lib/i18n";
@@ -145,12 +146,13 @@ function ListView(props: ViewProps) {
   const focused = useFocused(window.id);
   const range = useVisibleRange(props.scroller, layout, items.length);
   const list = useListbox(props.onHold);
+  const renaming = useRenamingPath(window.id);
   return (
     <div className="@container min-w-0">
       <div className="sticky top-0 z-[1] flex items-center gap-2 border-b border-line bg-surface px-4 text-xs text-muted" style={{ height: LIST_HEADER_HEIGHT }}>
         <SortHeader window={window} sortBy="name" label={t("Name")} className="min-w-0 flex-1" />
         <SortHeader window={window} sortBy="mtime" label={t("Modified")} className="hidden w-36 @md:flex" />
-        <SortHeader window={window} sortBy="size" label={t("Size")} className="w-20 justify-end" />
+        <SortHeader window={window} sortBy="size" label={t("Size")} className="w-20 justify-end @xl:mr-4" />
         <SortHeader window={window} sortBy="type" label={t("Kind")} className="hidden w-24 @xl:flex" />
       </div>
       <div {...listboxProps(list, folderTitle(window.rootSlug, window.logicalPath), items, range, window.selectedItems.at(-1))} className="outline-none" style={{ height: range.height + layout.bottom, paddingTop: range.offset }}>
@@ -158,7 +160,7 @@ function ListView(props: ViewProps) {
           const selected = selectedPaths.has(item.path);
           const open = tree?.expanded.has(item.path) ?? false;
           return (
-            <div key={item.path} role="option" data-run={selectionRun(items, range.start + offset, selectedPaths)} className={cn("mx-2 flex h-(--kago-row-h) items-center gap-2 rounded-md px-2", selectedClass(focused, selected), stateClass(props, item))} {...itemProps(props, list, item, range.start + offset)}>
+            <div key={item.path} role="option" data-run={selectionRun(items, range.start + offset, selectedPaths)} className={cn("mx-2 flex h-(--kago-row-h) items-center gap-2 rounded-md px-2", selectedClass(focused, selected), stateClass(props, item))} {...itemProps(props, list, item, range.start + offset)} {...(renaming === item.path && { draggable: false })}>
               <span className="flex min-w-0 flex-1 items-center gap-2" style={{ paddingLeft: (tree?.depths[range.start + offset] ?? 0) * TREE_INDENT }}>
                 {tree ? (
                   item.kind === "folder" ? (
@@ -181,13 +183,13 @@ function ListView(props: ViewProps) {
                   )
                 ) : null}
                 <FileIcon item={item} />
-                <span className="truncate">{item.name}</span>
+                {renaming === item.path ? <RenameField className="-ml-1 flex-1" /> : <span className="truncate">{item.name}</span>}
                 <TagDots tags={item.tags} />
                 <UploadRing into={props.uploadsInto} item={item} selected={selected && focused} />
                 {locateFrom !== undefined && whereIn(locateFrom, item) ? <span className={cn("ml-1 min-w-0 shrink-[2] truncate text-xs", !selected && "text-muted")} dir="rtl" title={whereIn(locateFrom, item)}><bdi>{whereIn(locateFrom, item)}</bdi></span> : null}
               </span>
-              <span className={cn("hidden w-36 truncate tabular-nums @md:block", !selected && "text-muted")}>{formatDate(item.mtime)}</span>
-              <span className={cn("w-20 text-right tabular-nums", !selected && "text-muted")}>{item.kind === "folder" ? "—" : formatSize(item.size)}</span>
+              <span className={cn("hidden w-36 truncate tabular-nums @md:block", !selected && "text-muted")} title={formatDate(item.mtime)}>{formatRecentDate(item.mtime)}</span>
+              <span className={cn("w-20 text-right tabular-nums @xl:mr-4", !selected && "text-muted")}>{item.kind === "folder" ? "—" : formatSize(item.size)}</span>
               <span className={cn("hidden w-24 truncate @xl:block", !selected && "text-muted")}>{kindLabel(item)}</span>
             </div>
           );
@@ -242,6 +244,7 @@ function GridView(props: ViewProps) {
   const range = useVisibleRange(props.scroller, layout, items.length);
   const { icon } = GRID_SIZES[window.iconSize];
   const list = useListbox(props.onHold);
+  const renaming = useRenamingPath(window.id);
   return (
     <div
       {...listboxProps(list, folderTitle(window.rootSlug, window.logicalPath), items, range, window.selectedItems.at(-1))}
@@ -252,15 +255,15 @@ function GridView(props: ViewProps) {
         const selected = selectedPaths.has(item.path);
         return (
           // Every cell is the same height whatever the length of its name, so rows can be placed without measuring them.
-          <div key={item.path} role="option" title={props.locateFrom !== undefined ? whereIn(props.locateFrom, item) || undefined : undefined} className={cn("flex flex-col items-center gap-1 overflow-hidden rounded-md p-1.5", stateClass(props, item))} style={{ height: layout.cellHeight }} {...itemProps(props, list, item, range.start + offset)}>
+          <div key={item.path} role="option" title={props.locateFrom !== undefined ? whereIn(props.locateFrom, item) || undefined : undefined} className={cn("flex flex-col items-center gap-1 overflow-hidden rounded-md p-1.5", stateClass(props, item))} style={{ height: layout.cellHeight }} {...itemProps(props, list, item, range.start + offset)} {...(renaming === item.path && { draggable: false })}>
             <div className={cn("flex shrink-0 items-center justify-center rounded-md", selected && (focused ? "kago-selection" : "bg-idle"))} style={{ width: icon + 8, height: icon + 8 }}>
               <FileThumbnail url={thumbnailUrl(window.rootSlug, item.path)} item={item} size={icon} />
             </div>
-            <span className={cn("line-clamp-2 max-w-full rounded-sm px-1.5 text-center leading-4 break-words", selected && selectedClass(focused, true))}>
+            {renaming === item.path ? <RenameField className="w-full shrink-0 text-center" /> : <span className={cn("line-clamp-2 max-w-full rounded-sm px-1.5 text-center leading-4 break-words", selected && selectedClass(focused, true))}>
               <TagDots tags={item.tags} className="mr-1 inline-flex align-[-1px]" />
               <FittedName name={item.name} file={item.kind === "file"} width={layout.cellWidth - 24} />
               <UploadRing into={props.uploadsInto} item={item} selected={selected && focused} className="ml-1 inline-block align-[-2px]" />
-            </span>
+            </span>}
           </div>
         );
       })}
@@ -435,6 +438,7 @@ function Column({ column, index, opened, revealers, onSelect, onTap, onHold, onS
   const range = useVisibleRange(scroller, layout, items.length);
   const view: ViewProps = { ...shared, items, scroller, layout, onSelect: (event, item) => onSelect(event, item, index), onTap: (item) => onTap(item, index), onHold: (item) => onHold(item, index), onDropInto: onDropInto ? (event, folder) => onDropInto(event, folder.path) : undefined };
   const list = useListbox(view.onHold);
+  const renaming = useRenamingPath(window.id);
 
   useEffect(() => {
     const list = revealers.current;
@@ -449,7 +453,7 @@ function Column({ column, index, opened, revealers, onSelect, onTap, onHold, onS
       ref={setScroller}
       {...listboxProps(list, folderTitle(window.rootSlug, column.folder), items, range, window.selectedItems.at(-1))}
       data-folder={column.folder}
-      className={cn("relative w-[calc(100%/var(--columns))] shrink-0 snap-start overflow-x-hidden overflow-y-auto border-r border-line outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60", dropTarget === column.folder && "bg-hover")}
+      className={cn("relative w-[calc(100%/var(--columns))] shrink-0 snap-start overflow-x-hidden overflow-y-auto border-r border-line outline-none", window.selectedItems.length === 0 && "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60", dropTarget === column.folder && "bg-hover")}
       onClick={(event) => onBlank(event) && onSelectColumn(index)}
       onDragOver={(event) => {
         // A folder row under the pointer takes the drop itself; anywhere else it goes to the folder this column shows.
@@ -475,9 +479,9 @@ function Column({ column, index, opened, revealers, onSelect, onTap, onHold, onS
             const selected = shared.selectedPaths.has(item.path);
             return (
               // A folder the next column was opened from stays marked after the selection has moved on into it.
-              <div key={item.path} role="option" data-run={selectionRun(items, range.start + offset, shared.selectedPaths)} className={cn("mx-2 flex h-(--kago-row-h) items-center gap-2 rounded-md px-2", selected ? selectedClass(focused, true) : item.path === opened ? "bg-idle" : "hover:bg-hover", stateClass(view, item))} {...itemProps(view, list, item, range.start + offset)}>
+              <div key={item.path} role="option" data-run={selectionRun(items, range.start + offset, shared.selectedPaths)} className={cn("mx-2 flex h-(--kago-row-h) items-center gap-2 rounded-md px-2", selected ? selectedClass(focused, true) : item.path === opened ? "bg-idle" : "hover:bg-hover", stateClass(view, item))} {...itemProps(view, list, item, range.start + offset)} {...(renaming === item.path && { draggable: false })}>
                 <FileIcon item={item} />
-                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                {renaming === item.path ? <RenameField className="-ml-1 flex-1" /> : <span className="min-w-0 flex-1 truncate">{item.name}</span>}
                 <TagDots tags={item.tags} />
                 {item.kind === "folder" ? <ChevronRight className={cn("size-3.5 shrink-0", !selected && "text-faint")} /> : null}
               </div>

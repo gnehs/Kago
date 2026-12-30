@@ -47,7 +47,7 @@
   --kago-code-tag: #800000;
   --kago-code-attribute: #e50000;
   --kago-code-match: rgb(234 179 8 / 0.35);
-  --kago-overlay: rgb(16 17 24 / 0.2);
+  --kago-overlay: rgb(16 17 24 / 0.13);
   --kago-tag-gray: #8e8e93;
   --kago-tag-green: #34c759;
   --kago-tag-purple: #af52de;
@@ -67,7 +67,7 @@
   --kago-chrome: #ffffff;
   --kago-topbar: rgb(255 255 255 / 0.74);
   --kago-toolbar: #ffffff;
-  --kago-card-shadow: 0 0 0 0.5px rgb(12 14 28 / 0.1), 0 1px 2px rgb(12 14 28 / 0.05);
+  --kago-card-shadow: 0 1px 2px rgb(12 14 28 / 0.05);
   --kago-chrome-inactive: #fafafb;
   --kago-raised: #ffffff;
   --kago-raised-pressed: #f0f0f2;
@@ -162,7 +162,7 @@
   --kago-chrome: #1f2023;
   --kago-topbar: rgb(24 25 28 / 0.76);
   --kago-toolbar: #1f2023;
-  --kago-card-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.1);
+  --kago-card-shadow: none;
   --kago-chrome-inactive: #1c1d20;
   --kago-raised: #34363b;
   --kago-raised-pressed: #2a2b30;
@@ -534,6 +534,33 @@
     box-shadow:
       inset 0 0 0 1.5px var(--kago-accent),
       0 0 0 3px color-mix(in srgb, var(--kago-accent) 18%, transparent);
+  }
+
+  /* A name typed over where it stands: a sheet of paper laid on the row, whatever the row's own colour. */
+  .kago-rename {
+    height: 22px;
+    background: var(--kago-surface);
+    color: var(--kago-text);
+    font: inherit;
+    line-height: 22px;
+    user-select: text;
+    box-shadow: 0 0 0 1.5px var(--kago-accent);
+  }
+
+  .kago-rename::selection {
+    background: color-mix(in srgb, var(--kago-accent) 32%, var(--kago-surface));
+  }
+
+  .kago-rename:read-only {
+    color: var(--kago-text-muted);
+  }
+
+  @media (pointer: coarse) {
+    .kago-rename {
+      height: 32px;
+      /* Anything smaller and iOS zooms the page in on the field. */
+      font-size: 16px;
+    }
   }
 
   select.kago-raised {

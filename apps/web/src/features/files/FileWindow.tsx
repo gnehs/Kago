@@ -9,7 +9,6 @@ import { KagoContextMenu } from "@/components/kago/menu";
 import { KagoWindow } from "@/components/kago/window";
 import { FileIcon } from "@/components/kago/file-icon";
 import { t } from "@/lib/i18n";
-import { useCompact } from "@/lib/useCompact";
 import { cn } from "@/lib/utils";
 import { useRecentStore } from "@/stores/recent";
 import { folderTitle, useWorkspaceStore } from "@/stores/workspace";
@@ -68,8 +67,6 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
   const [drawer, setDrawer] = useState(false);
   const layout = useFileLayout(scroller, win.viewMode, win.iconSize);
   const listedNames = useMemo(() => fileList.data?.items.map((item) => item.name) ?? [], [fileList.data]);
-  // A phone has no width to spare for the window controls beside the tools, so there the two bars stay two.
-  const compact = useCompact();
   const uploads = useUploadsHere(win.rootSlug, win.logicalPath, listedNames);
   // Search results and the columns are not the folder as it is, so what is on its way into it is not drawn among them.
   const pending = searching || columns ? [] : uploads.pending;
@@ -97,7 +94,6 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
   const picker = useUploadPicker(actions, win.logicalPath);
   const menu = (targets: typeof items, folder?: string) => <FileMenu win={win} targets={targets} folder={folder} readonly={readonly} allItems={allItems} actions={actions} openItem={openItem} picker={picker} />;
 
-  const newTab = <KagoIconButton label={t("New tab (⌥T)")} onClick={() => store().openTab(win.id, win)}><Plus /></KagoIconButton>;
   const toolbar = (
     <FileToolbar
       window={win}
@@ -111,7 +107,6 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
       onSearch={search.setSearch}
       onGo={history.go}
       onNavigate={(path) => history.navigate(path)}
-      unified={!compact}
       onNewFolder={() => void actions.newFolder()}
       onUpload={() => picker.pickFiles(win.logicalPath)}
       onUploadFolder={() => picker.pickFolder(win.logicalPath)}
@@ -124,9 +119,7 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
     <KagoWindow
       window={win}
       icon={win.logicalPath === "/" ? <KagoLocationIcon slug={win.rootSlug} remote={roots.find((root) => root.slug === win.rootSlug)?.provider !== "local"} /> : <FileIcon item={FOLDER} />}
-      titleBar={win.tabs.length > 1 ? <TabStrip window={win} roots={roots} /> : undefined}
-      titleExtra={newTab}
-      toolbar={compact ? undefined : toolbar}
+      toolbar={toolbar}
       onDragOver={(event) => {
         event.preventDefault();
         drop.setDropActive(event.dataTransfer.types.includes("Files") ? "files" : "items");
@@ -134,11 +127,10 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
       onDragLeave={(event) => !event.currentTarget.contains(event.relatedTarget as Node | null) && drop.setDropActive(false)}
       onDrop={(event) => drop.dropInto(event, win.logicalPath)}
     >
-      {compact ? toolbar : null}
-      {!compact && win.tabs.length > 1 ? (
+      {win.tabs.length > 1 ? (
         <div className="kago-toolbar flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
           <TabStrip window={win} roots={roots} />
-          {newTab}
+          <KagoIconButton label={t("New tab (⌥T)")} onClick={() => store().openTab(win.id, win)}><Plus /></KagoIconButton>
         </div>
       ) : null}
 
@@ -172,8 +164,9 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
               className={cn(
                 "relative min-w-0 flex-1 select-none",
                 columns && listed.length > 0 ? "flex overflow-hidden" : "overflow-auto",
-                // The list is taller than the area it scrolls in, so its focus ring is drawn on that area.
-                !columns && "has-[[role=listbox]:focus-visible]:outline-2 has-[[role=listbox]:focus-visible]:-outline-offset-2 has-[[role=listbox]:focus-visible]:outline-accent/60"
+                // The list is taller than the area it scrolls in, so its focus ring is drawn on that area. Once something
+                // is selected, that is where the keyboard is, and a ring around everything would only be in the way.
+                !columns && win.selectedItems.length === 0 && "has-[[role=listbox]:focus-visible]:outline-2 has-[[role=listbox]:focus-visible]:-outline-offset-2 has-[[role=listbox]:focus-visible]:outline-accent/60"
               )}
               onContextMenuCapture={onAreaMenu}
               onTouchStartCapture={onAreaMenu}
