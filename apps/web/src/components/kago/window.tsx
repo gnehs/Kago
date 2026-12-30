@@ -118,7 +118,7 @@ function WindowControl({ label, closes, icon: Icon, onClick }: { label: string; 
   return (
     <KagoTooltip label={label}>
       <button type="button" aria-label={label} data-closes={closes ? "" : undefined} className="kago-window-control outline-none focus-ring" onClick={onClick}>
-        <Icon aria-hidden className="size-3.5 pointer-coarse:size-4" strokeWidth={2} />
+        <Icon aria-hidden className="size-3.5 pointer-coarse:size-4" />
       </button>
     </KagoTooltip>
   );

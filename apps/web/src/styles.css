@@ -375,7 +375,6 @@
     .rounded-sm,
     .rounded-md,
     .kago-checkbox,
-    .kago-window-control,
     .kago-segments,
     .kago-segments > *,
     .kago-markdown :is(code, pre, img),
@@ -731,24 +730,25 @@
     box-shadow: var(--kago-sunk-shadow);
   }
 
-  /* The window controls: three quiet glyphs. Only closing has a colour, and only under the pointer. */
+  /* The window controls: three round keys, which no other control is, so they are told from the tools beside them. Closing has the darkest glyph, and turns red under the pointer. */
   .kago-window-controls {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: 6px;
+    margin-inline: 4px;
   }
 
   /* Whatever a window adds to its title bar goes at the other end, as wide as the controls so the title stays centred. */
   .kago-window-extra {
     display: flex;
-    min-width: 76px;
+    min-width: 92px;
     justify-content: flex-end;
   }
 
   /* On a phone a window is the whole desktop and has no key to make it so: two keys to balance instead of three. */
   @media (max-width: 639px) {
     .kago-window-extra {
-      min-width: 50px;
+      min-width: 62px;
     }
   }
 
@@ -769,12 +769,30 @@
     height: 24px;
     align-items: center;
     justify-content: center;
-    border-radius: 7px;
+    border-radius: 50%;
     color: var(--kago-text-muted);
+    background: var(--kago-highlight);
+  }
+
+  .kago-window-control .lucide {
+    stroke-width: 2.3;
+  }
+
+  .kago-window-control[data-closes] {
+    color: var(--kago-text);
+  }
+
+  .kago-window-control[data-closes] .lucide {
+    stroke-width: 2.8;
   }
 
   .kago-window-control:hover {
     color: var(--kago-text);
+    background: color-mix(in srgb, var(--kago-text) 16%, transparent);
+  }
+
+  /* On a window behind the others the keys keep a trace of their shape, enough to find them. */
+  .kago-window[data-inactive] .kago-window-control:not(:hover) {
     background: var(--kago-hover);
   }
 
@@ -784,7 +802,7 @@
   }
 
   .kago-window-control:active {
-    background: var(--kago-sunk);
+    background: color-mix(in srgb, var(--kago-text) 22%, transparent);
   }
 
   .kago-window-control[data-closes]:active {
@@ -815,7 +833,6 @@
     .kago-window-control {
       width: 26px;
       height: 26px;
-      border-radius: 8px;
     }
 
     .kago-window-control::before {
@@ -828,13 +845,13 @@
     }
 
     .kago-window-extra {
-      min-width: 106px;
+      min-width: 114px;
     }
   }
 
   @media (pointer: coarse) and (max-width: 639px) {
     .kago-window-extra {
-      min-width: 66px;
+      min-width: 74px;
     }
   }
 
