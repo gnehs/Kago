@@ -19,8 +19,16 @@ const TYPE_AHEAD_MS = 700;
 /** Where a Shift-selection started, by window. The selection's last path is the end that moves. */
 const anchors = new Map<string, string>();
 
-/** Space on a focused button presses it. */
+/** Space or Enter on a focused button presses it. */
 const onControl = (target: EventTarget | null) => target instanceof Element && Boolean(target.closest("button, a, [role=button], [role=tab], [role=treeitem], [role=listitem]"));
+
+/**
+ * A button that was clicked keeps the focus. Once a key moves the selection, the keyboard is with the list,
+ * so the button lets go and Enter opens what was picked.
+ */
+function leaveButton(target: EventTarget | null) {
+  if (target instanceof HTMLElement && target.closest("button, a, [role=button], [role=tab]")) target.blur();
+}
 
 /** Keyboard shortcuts. Everything except the palette acts on the active window only. */
 export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onOpenPalette: () => void }) {
@@ -121,12 +129,14 @@ export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onO
         store.navigate(active.id, { rootSlug: active.rootSlug, logicalPath: parentPath(active.logicalPath) });
       } else if (view?.columns && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
         event.preventDefault();
+        leaveButton(event.target);
         view.columns[event.key === "ArrowLeft" ? "left" : "right"]();
       } else if (view?.tree && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
         // In a tree, right opens the selected folder and left closes it, or steps out to the folder it is in.
         const item = items.find((entry) => entry.path === active.selectedItems.at(-1));
         if (!item) return;
         event.preventDefault();
+        leaveButton(event.target);
         const open = event.key === "ArrowRight";
         if (item.kind === "folder" && view.tree.expanded.has(item.path) !== open) {
           view.tree.setExpanded(item.path, open);
@@ -139,6 +149,7 @@ export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onO
       } else if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
         if (items.length === 0) return;
         event.preventDefault();
+        leaveButton(event.target);
         const selectedPath = active.selectedItems.at(-1);
         const current = selectedPath === undefined ? -1 : items.findIndex((item) => item.path === selectedPath);
         const last = items.length - 1;
@@ -180,7 +191,7 @@ export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onO
       } else if (event.key === "Enter") {
         const selectedPath = active.selectedItems.at(-1);
         const item = items.find((entry) => entry.path === selectedPath);
-        if (!selectedPath || !item) return;
+        if (!selectedPath || !item || onControl(event.target)) return;
         event.preventDefault();
         if (item.kind !== "folder") window.dispatchEvent(new CustomEvent(OPEN_ITEM_EVENT, { detail: { windowId: active.id, path: selectedPath } }));
         else if (mod) store.openWindow({ rootSlug: active.rootSlug, logicalPath: selectedPath });
@@ -195,6 +206,7 @@ export function useShortcuts({ enabled, onOpenPalette }: { enabled: boolean; onO
         const index = items.findIndex((item) => nfc(item.name).toLowerCase().startsWith(typed));
         if (index === -1) return;
         event.preventDefault();
+        leaveButton(event.target);
         anchors.set(active.id, items[index]!.path);
         store.selectItems(active.id, [items[index]!.path]);
         view?.reveal(index);
