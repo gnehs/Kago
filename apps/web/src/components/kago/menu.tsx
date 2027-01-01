@@ -37,6 +37,7 @@ export function KagoDropdownMenu({
   sideOffset = 4,
   align = "end",
   raised,
+  primary,
   wide,
   disabled,
   container,
@@ -51,6 +52,8 @@ export function KagoDropdownMenu({
   sideOffset?: number;
   /** Drawn as a button with a body, to stand beside other such buttons (at the end of a row of a list) instead of on a bar. */
   raised?: boolean;
+  /** The one action its surface is for, in the accent. */
+  primary?: boolean;
   /** A button with words on it (a filter that says what it is set to), as wide as they are, not a square for an icon. */
   wide?: boolean;
   disabled?: boolean;
@@ -72,7 +75,7 @@ export function KagoDropdownMenu({
       className={cn(
         "flex shrink-0 items-center justify-center rounded-md outline-none focus-ring disabled:pointer-events-none disabled:text-faint",
         wide ? "h-(--kago-control-h) gap-1.5 px-2.5 whitespace-nowrap" : "size-(--kago-control-h)",
-        raised ? "kago-raised text-ink" : "kago-flat text-muted hover:text-ink data-[popup-open]:text-ink",
+        primary ? "kago-primary" : raised ? "kago-raised text-ink" : "kago-flat text-muted hover:text-ink data-[popup-open]:text-ink",
         className
       )}
     >

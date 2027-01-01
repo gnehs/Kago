@@ -21,7 +21,7 @@ import { FileToolbar } from "./FileToolbar";
 import { indexesInArea, useFileLayout } from "./fileLayout";
 import { useFolderView } from "./folderView";
 import { Inspector } from "./Inspector";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, useSidebarWidth } from "./Sidebar";
 import { TabStrip } from "./TabStrip";
 import { useColumns } from "./useColumns";
 import { useFileActions } from "./useFileActions";
@@ -65,6 +65,7 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   // The sidebar over the list of a narrow window. It is only ever opened for a moment, so it is not kept with the window.
   const [drawer, setDrawer] = useState(false);
+  const sidebarWidth = useSidebarWidth();
   const layout = useFileLayout(scroller, win.viewMode, win.iconSize);
   const listedNames = useMemo(() => fileList.data?.items.map((item) => item.name) ?? [], [fileList.data]);
   const uploads = useUploadsHere(win.rootSlug, win.logicalPath, listedNames);
@@ -128,9 +129,13 @@ export function FileWindowView({ window: frame, roots }: { window: FileWindow; r
       onDrop={(event) => drop.dropInto(event, win.logicalPath)}
     >
       {win.tabs.length > 1 ? (
-        <div className="kago-toolbar flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
-          <TabStrip window={win} roots={roots} />
-          <KagoIconButton label={t("New tab (⌥T)")} onClick={() => store().openTab(win.id, win)}><Plus /></KagoIconButton>
+        <div className="kago-toolbar @container/bar flex h-9 shrink-0 border-b border-line">
+          {/* The tabs belong to the list, so the sidebar's column runs up past them to the title bar. */}
+          {win.sidebarOpen === false ? null : <div className="-mb-px hidden max-w-1/2 shrink-0 border-r border-line bg-(--kago-side) @lg/bar:block" style={{ width: sidebarWidth }} />}
+          <div className="flex min-w-0 flex-1 items-center gap-1 px-2">
+            <TabStrip window={win} roots={roots} />
+            <KagoIconButton label={t("New tab (⌥T)")} onClick={() => store().openTab(win.id, win)}><Plus /></KagoIconButton>
+          </div>
         </div>
       ) : null}
 

@@ -467,6 +467,13 @@
     background: var(--kago-chrome-inactive);
   }
 
+  /* Only the window in front offers its main action in the accent; on the others it is one more flat glyph. */
+  .kago-window[data-inactive] .kago-chrome .kago-primary:not(:hover, [data-popup-open]) {
+    color: var(--kago-text-muted);
+    background: none;
+    box-shadow: none;
+  }
+
   /* Stands out of the surface: buttons, the chosen segment of a segmented control. */
   .kago-raised {
     background: var(--kago-raised);
@@ -492,7 +499,8 @@
       inset 0 0.5px 0 rgb(255 255 255 / 0.3);
   }
 
-  .kago-primary:hover {
+  .kago-primary:hover,
+  .kago-primary[data-popup-open] {
     background: var(--kago-primary-shine), var(--kago-primary-hover);
   }
 
@@ -757,97 +765,152 @@
     box-shadow: var(--kago-sunk-shadow);
   }
 
-  /* The window controls: three round keys, which no other control is, so they are told from the tools beside them. Closing has the darkest glyph, and turns red under the pointer. */
+  /*
+   * The window controls: three grey dots, which no other control is, so they are told from the tools beside them. Each
+   * says what it does once the pointer is among them, and can be pressed well outside the dot. Closing has the darkest
+   * dot, and turns red under the pointer.
+   */
+  .kago-window {
+    --kago-window-key: 22px;
+    --kago-window-dot: 13px;
+    --kago-window-keys: 3;
+    --kago-window-controls-w: calc(var(--kago-window-keys) * var(--kago-window-key));
+  }
+
   .kago-window-controls {
     display: flex;
+    flex-shrink: 0;
     align-items: center;
-    gap: 6px;
-    margin-inline: 4px;
   }
 
   /* Whatever a window adds to its title bar goes at the other end, as wide as the controls so the title stays centred. */
   .kago-window-extra {
     display: flex;
-    min-width: 92px;
+    min-width: var(--kago-window-controls-w);
     justify-content: flex-end;
   }
 
-  /* On a phone a window is the whole desktop and has no key to make it so: two keys to balance instead of three. */
-  @media (max-width: 639px) {
-    .kago-window-extra {
-      min-width: 62px;
-    }
+  /* A bar of tools runs under the controls, so that what it lines up with below it can start from the window's edge. */
+  .kago-titlebar-tools .kago-window-controls {
+    position: absolute;
+    inset-block: 0;
+    left: 10px;
+    z-index: 1;
+  }
+
+  .kago-titlebar-start {
+    padding-left: calc(var(--kago-window-controls-w) + 14px);
+  }
+
+  .kago-titlebar-end {
+    padding-right: 8px;
   }
 
   /* At the right, the controls are mirrored: closing stays the outermost. */
-  :root[data-window-controls="right"] .kago-window-controls {
-    order: 1;
-    flex-direction: row-reverse;
-  }
+  :root[data-window-controls="right"] {
+    .kago-window-controls {
+      order: 1;
+      flex-direction: row-reverse;
+    }
 
-  :root[data-window-controls="right"] .kago-window-extra {
-    order: -1;
-    justify-content: flex-start;
+    .kago-window-extra {
+      order: -1;
+      justify-content: flex-start;
+    }
+
+    .kago-titlebar-tools .kago-window-controls {
+      right: 10px;
+      left: auto;
+    }
+
+    .kago-titlebar-start {
+      padding-left: 8px;
+    }
+
+    .kago-titlebar-end {
+      padding-right: calc(var(--kago-window-controls-w) + 18px);
+    }
   }
 
   .kago-window-control {
     display: flex;
-    width: 24px;
-    height: 24px;
+    width: var(--kago-window-key);
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    outline: none;
+  }
+
+  .kago-window-dot {
+    display: flex;
+    width: var(--kago-window-dot);
+    height: var(--kago-window-dot);
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    color: var(--kago-text-muted);
-    background: var(--kago-highlight);
-  }
-
-  .kago-window-control .lucide {
-    stroke-width: 2.3;
-  }
-
-  .kago-window-control[data-closes] {
     color: var(--kago-text);
+    background: color-mix(in srgb, var(--kago-text) 24%, var(--kago-chrome));
   }
 
-  .kago-window-control[data-closes] .lucide {
-    stroke-width: 2.8;
+  .kago-window-dot .lucide {
+    width: 9px;
+    height: 9px;
+    stroke-width: 3.4;
+    visibility: hidden;
   }
 
-  .kago-window-control:hover {
-    color: var(--kago-text);
-    background: color-mix(in srgb, var(--kago-text) 16%, transparent);
+  .kago-window-controls:hover .lucide,
+  .kago-window-control:focus-visible .lucide {
+    visibility: visible;
   }
 
-  /* On a window behind the others the keys keep a trace of their shape, enough to find them. */
-  .kago-window[data-inactive] .kago-window-control:not(:hover) {
-    background: var(--kago-hover);
+  .kago-window-control:focus-visible .kago-window-dot {
+    outline: 2px solid color-mix(in srgb, var(--kago-accent) 60%, var(--kago-chrome));
+    outline-offset: 2px;
   }
 
-  .kago-window-control[data-closes]:hover {
+  .kago-window-control[data-closes] .kago-window-dot {
+    background: color-mix(in srgb, var(--kago-text) 40%, var(--kago-chrome));
+  }
+
+  .kago-window-control:hover .kago-window-dot {
+    background: color-mix(in srgb, var(--kago-text) 36%, var(--kago-chrome));
+  }
+
+  .kago-window-control:active .kago-window-dot {
+    background: color-mix(in srgb, var(--kago-text) 46%, var(--kago-chrome));
+  }
+
+  .kago-window-control[data-closes]:hover .kago-window-dot {
     color: #ffffff;
     background: #d5403a;
   }
 
-  .kago-window-control:active {
-    background: color-mix(in srgb, var(--kago-text) 22%, transparent);
-  }
-
-  .kago-window-control[data-closes]:active {
+  .kago-window-control[data-closes]:active .kago-window-dot {
     background: #b0302b;
   }
 
+  /* On a phone a window is the whole desktop and has no key to make it so, and beside a bar of tools only the one that closes it. */
+  @media (max-width: 639px) {
+    .kago-window {
+      --kago-window-keys: 2;
+    }
+
+    .kago-window:has(> .kago-titlebar-tools) {
+      --kago-window-keys: 1;
+    }
+  }
+
   /*
-   * A small key worked by a finger is given a square to land on around it, so the key itself keeps its size.
-   * The window controls grow with their taller title bar and are spaced out to match, so no key's square reaches over its neighbour.
+   * A small key worked by a finger is given a square to land on around it, so the key itself keeps its size. The window
+   * controls are as far apart as their squares are wide, and have their glyphs on show: a finger never rests over them.
    */
   @media (pointer: coarse) {
-    .kago-hit-slop,
-    .kago-window-control {
+    .kago-hit-slop {
       position: relative;
     }
 
-    .kago-hit-slop::before,
-    .kago-window-control::before {
+    .kago-hit-slop::before {
       content: "";
       position: absolute;
       top: 50%;
@@ -857,28 +920,28 @@
       translate: -50% -50%;
     }
 
-    .kago-window-control {
-      width: 26px;
-      height: 26px;
+    .kago-window {
+      --kago-window-key: 40px;
+      --kago-window-dot: 20px;
     }
 
-    .kago-window-control::before {
-      width: 40px;
+    .kago-window-control {
       height: 40px;
     }
 
-    .kago-window-controls {
-      gap: 14px;
+    .kago-window-dot .lucide {
+      width: 12px;
+      height: 12px;
+      stroke-width: 2.8;
+      visibility: visible;
     }
 
-    .kago-window-extra {
-      min-width: 114px;
+    .kago-titlebar-tools .kago-window-controls {
+      left: 4px;
     }
-  }
 
-  @media (pointer: coarse) and (max-width: 639px) {
-    .kago-window-extra {
-      min-width: 74px;
+    :root[data-window-controls="right"] .kago-titlebar-tools .kago-window-controls {
+      right: 4px;
     }
   }
 

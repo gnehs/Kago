@@ -93,6 +93,9 @@ function useAfter(active: boolean, ms: number) {
   return active && elapsed;
 }
 
+/** How wide the sidebar is, in every window: what stands above it is as wide, so the two read as one column. */
+export const useSidebarWidth = () => useWorkspaceStore((state) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, state.sidebar.width ?? 212)));
+
 /** True for a folder and for everything inside it. */
 const isWithin = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`);
 
@@ -117,7 +120,7 @@ export function Sidebar({
   onDragTarget: () => void;
   onDropInto: (event: React.DragEvent, folder: FileRef) => void;
 }) {
-  const width = useWorkspaceStore((state) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, state.sidebar.width ?? 212)));
+  const width = useSidebarWidth();
   const resizeHandlers = usePointerDrag(
     () => width,
     (origin, dx) => useWorkspaceStore.getState().updateSidebar({ width: Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, origin + dx))) })

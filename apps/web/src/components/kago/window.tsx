@@ -21,7 +21,7 @@ export function KagoWindow({
   className,
   children,
   ...props
-}: Omit<React.ComponentProps<"section">, "title"> & { window: WindowFrame; icon?: ReactNode; titleExtra?: ReactNode; /** The window's bar of tools, when it is to be the title bar as well: one taller bar with the window controls at its end, in place of two. */ toolbar?: ReactNode; /** Hide rather than unmount while minimized, for content that holds unsaved work. */ keepMounted?: boolean }) {
+}: Omit<React.ComponentProps<"section">, "title"> & { window: WindowFrame; icon?: ReactNode; titleExtra?: ReactNode; /** The window's bar of tools, when it is to be the title bar as well: one taller bar in place of two. It runs the whole width, under the window controls, and leaves them room with `kago-titlebar-start` and `kago-titlebar-end`. */ toolbar?: ReactNode; /** Hide rather than unmount while minimized, for content that holds unsaved work. */ keepMounted?: boolean }) {
   const store = useWorkspaceStore.getState;
   const update = (patch: WindowPatch) => store().updateWindow(window.id, patch);
   const focused = useFocused(window.id);
@@ -74,7 +74,7 @@ export function KagoWindow({
       {...props}
     >
       <header
-        className="kago-chrome flex h-(--kago-titlebar-h) shrink-0 touch-none items-center gap-2 border-b border-line px-2 select-none"
+        className={cn("kago-chrome relative flex h-(--kago-titlebar-h) shrink-0 touch-none items-center gap-2 border-b border-line select-none", toolbar ? "kago-titlebar-tools" : "px-2")}
         onDoubleClick={(event) => !compact && isWithinHandle(event) && !isInteractiveTarget(event.target) && update({ maximized: !window.maximized })}
         {...moveHandlers}
       >
@@ -117,8 +117,10 @@ export function KagoWindow({
 function WindowControl({ label, closes, icon: Icon, onClick }: { label: string; closes?: boolean; icon: LucideIcon; onClick: () => void }) {
   return (
     <KagoTooltip label={label}>
-      <button type="button" aria-label={label} data-closes={closes ? "" : undefined} className="kago-window-control outline-none focus-ring" onClick={onClick}>
-        <Icon aria-hidden className="size-3.5 pointer-coarse:size-4" />
+      <button type="button" aria-label={label} data-closes={closes ? "" : undefined} className="kago-window-control" onClick={onClick}>
+        <span className="kago-window-dot">
+          <Icon aria-hidden />
+        </span>
       </button>
     </KagoTooltip>
   );

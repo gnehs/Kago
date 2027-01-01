@@ -4,6 +4,7 @@ import { api } from "@/api/client";
 import { useRoots, useTasks } from "@/api/hooks";
 import { avatarUrl, KagoAvatar } from "@/components/kago/avatar";
 import { KagoEmptyState } from "@/components/kago/empty-state";
+import { KagoIconButton } from "@/components/kago/icon-button";
 import { KagoDropdownMenu, KagoMenuItem } from "@/components/kago/menu";
 import { KagoPopover } from "@/components/kago/popover";
 import { KagoProgressRing } from "@/components/kago/progress-ring";
@@ -63,7 +64,7 @@ export function TopBar({ user, onOpenPalette }: { user: Actor; onOpenPalette: ()
   }
 
   return (
-    <header className="kago-topbar z-[1] flex h-11 shrink-0 items-center gap-1 px-3 pointer-coarse:h-13">
+    <header className="kago-topbar z-[1] flex h-11 shrink-0 items-center gap-1 pr-2 pl-3 pointer-coarse:h-13">
       <KagoTooltip label={anyVisible ? t("Show desktop") : t("Restore all windows")}>
         <button aria-label="Kago" className="flex h-7 shrink-0 items-center gap-2 rounded-md pr-2.5 pl-1.5 font-semibold outline-none kago-flat focus-ring pointer-coarse:h-9 max-sm:pr-1.5" onClick={toggleDesktop}>
           <BrandMark className="size-5" />
@@ -98,15 +99,8 @@ export function TopBar({ user, onOpenPalette }: { user: Actor; onOpenPalette: ()
         </nav>
       )}
 
-      <button
-        aria-label={t("Quick open")}
-        className="flex h-7.5 shrink-0 items-center justify-center gap-2 rounded-md kago-well px-2.5 text-muted outline-none hover:text-ink focus-ring pointer-coarse:h-9 max-sm:aspect-square max-sm:bg-transparent max-sm:px-0 max-sm:shadow-none"
-        onClick={onOpenPalette}
-      >
-        <Search className="size-3.5" />
-        <span className="hidden sm:inline">{t("Quick open")}</span>
-        <kbd className="font-sans text-xs pointer-coarse:hidden">⌘K</kbd>
-      </button>
+      {/* All alike: a flat glyph as large as the others, and as far from the end of the bar as from its top and foot. */}
+      <KagoIconButton label={t("Quick open (⌘K)")} className="size-7 pointer-coarse:size-9" onClick={onOpenPalette}><Search /></KagoIconButton>
       <TaskStatus />
       <UserMenu user={user} />
     </header>
@@ -225,7 +219,7 @@ function UserMenu({ user }: { user: Actor }) {
   return (
     <KagoDropdownMenu
       label={t("Account")}
-      className="size-7 rounded-full pointer-coarse:size-9"
+      className="size-7 pointer-coarse:size-9"
       // Clear of the bar, as the tasks beside it are.
       sideOffset={10}
       menu={
@@ -244,7 +238,7 @@ function UserMenu({ user }: { user: Actor }) {
         </>
       }
     >
-      <KagoAvatar name={name} picture={picture} className="size-6" />
+      <KagoAvatar name={name} picture={picture} className="size-5.5 text-[11px] ring-0 pointer-coarse:size-6" />
     </KagoDropdownMenu>
   );
 }
@@ -252,7 +246,8 @@ function UserMenu({ user }: { user: Actor }) {
 /**
  * All the work under way, uploads and tasks alike, in one button: a ring that fills as the work goes, and how many
  * pieces there are. While this tab uploads, an arrow says so, since closing the tab would stop it. The popover
- * lists the latest of it without leaving the desktop.
+ * lists the latest of it without leaving the desktop. With nothing under way, waiting or gone wrong there is no
+ * button; what has finished is in the tasks window, which quick open leads to.
  */
 function TaskStatus() {
   const tasks = useTasks();
@@ -267,6 +262,9 @@ function TaskStatus() {
   const visible = [...pinned, ...queue, ...finished].slice(0, 5);
   const counted = workCountLabel(summary);
   const label = counted ?? t("Tasks");
+
+  // Open, it stays until it is closed, or the panel would go from under the pointer as the last of the work ends.
+  if (pinned.length + queue.length === 0 && !open) return null;
 
   return (
     <KagoPopover

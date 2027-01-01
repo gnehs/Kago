@@ -47,6 +47,9 @@ export function FileMenu({ win, targets, folder = win.logicalPath, readonly, all
     return <KagoMenuItem icon={favorite ? <StarOff /> : <Star />} onClick={() => void setFavorite(here, !favorite)}>{favorite ? t("Remove from Favorites") : t("Add to Favorites")}</KagoMenuItem>;
   };
 
+  // The same toggle as ⌘I, for the selection or else the folder.
+  const infoToggle = <KagoMenuItem icon={<Info />} shortcut="⌘I" onClick={() => store().updateWindow(win.id, { inspectorOpen: !win.inspectorOpen })}>{win.inspectorOpen ? t("Close info panel") : t("Info, tags and sharing")}</KagoMenuItem>;
+
   const paths = targets.map((item) => item.path);
   const single = targets.length === 1 ? targets[0]! : null;
   const count = targets.length;
@@ -66,7 +69,7 @@ export function FileMenu({ win, targets, folder = win.logicalPath, readonly, all
       ) : null}
       <KagoMenuItem icon={<Download />} onClick={() => void actions.download(targets)}>{count > 1 ? t("Download {count} item | Download {count} items", { count }) : t("Download")}</KagoMenuItem>
       <KagoMenuItem icon={<Inbox />} onClick={() => void actions.addToShelf(paths)}>{t("Add to Shelf")}</KagoMenuItem>
-      <KagoMenuItem icon={<Info />} shortcut="⌘I" onClick={() => store().updateWindow(win.id, { inspectorOpen: true })}>{t("Info, tags and sharing")}</KagoMenuItem>
+      {infoToggle}
       {single && isPicture(single) ? (
         <KagoMenuItem
           icon={<Wallpaper />}
@@ -115,6 +118,7 @@ export function FileMenu({ win, targets, folder = win.logicalPath, readonly, all
       <KagoMenuItem icon={<PanelTop />} shortcut="⌥T" onClick={() => store().openTab(win.id, win)}>{t("New tab")}</KagoMenuItem>
       <KagoMenuItem icon={<ExternalLink />} onClick={() => store().openWindow(win)}>{t("Open this folder in a new window (⌥N)")}</KagoMenuItem>
       {favoriteToggle(folder)}
+      {folder === win.logicalPath ? infoToggle : null}
       <KagoMenuItem icon={<RefreshCw />} shortcut="⌘R" onClick={() => void actions.refresh()}>{t("Refresh")}</KagoMenuItem>
     </>
   );
