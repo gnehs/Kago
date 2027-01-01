@@ -14,6 +14,7 @@
     "test": "node scripts/test.mjs",
     "notices": "node scripts/third-party-notices.mjs",
     "i18n": "node scripts/i18n.mjs",
+    "screenshots": "node scripts/readme-shots/run.mjs",
     "start": "pnpm --filter @kago/server start"
   },
   "devDependencies": {
